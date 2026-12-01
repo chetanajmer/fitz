@@ -17,7 +17,7 @@
                         <div class="flex gap-1">
                             <button type="button" wire:click="moveSection('{{ $section['key'] }}', -1)" class="btn-ghost btn-sm" @disabled($i === 0) title="Move up"><x-ui.icon name="arrow-up" class="size-4" /></button>
                             <button type="button" wire:click="moveSection('{{ $section['key'] }}', 1)" class="btn-ghost btn-sm" @disabled($i === count($sections) - 1) title="Move down"><x-ui.icon name="arrow-down" class="size-4" /></button>
-                            <button type="button" wire:click="removeSection('{{ $section['key'] }}')" wire:confirm="Remove this section?" class="btn-ghost btn-sm text-red-600" @disabled(count($sections) === 1)>Remove</button>
+                            <button type="button" wire:click="removeSection('{{ $section['key'] }}')" data-confirm-title="Remove section?" wire:confirm="Remove this section?" class="btn-ghost btn-sm text-red-600" @disabled(count($sections) === 1)>Remove</button>
                         </div>
                     </div>
                     <div class="card-body grid gap-4 sm:grid-cols-[1fr_11rem]">
@@ -26,6 +26,11 @@
                                 <x-ui.field label="Title" :name="'sections.'.$i.'.title'" required><input wire:model="sections.{{ $i }}.title" class="input" placeholder="{{ $hints['title'] }}"></x-ui.field>
                                 <x-ui.field label="Subtitle" :name="'sections.'.$i.'.subtitle'"><input wire:model="sections.{{ $i }}.subtitle" class="input" placeholder="{{ $hints['subtitle'] }}"></x-ui.field>
                             </div>
+                            @if ($planType === \App\Enums\FitnessPlanType::Diet)
+                                <x-ui.field label="Meal time" :name="'sections.'.$i.'.meal_time'" hint="Members who switch on meal reminders in the app get a reminder at this time. Leave empty for tips and guidelines (taken from the subtitle when it has a time, e.g. 8:30 AM).">
+                                    <input wire:model="sections.{{ $i }}.meal_time" type="time" class="input sm:max-w-40">
+                                </x-ui.field>
+                            @endif
                             <x-ui.field label="Details" :name="'sections.'.$i.'.body'"><textarea wire:model="sections.{{ $i }}.body" rows="4" class="input" placeholder="{{ $hints['body'] }}"></textarea></x-ui.field>
                         </div>
                         <div>

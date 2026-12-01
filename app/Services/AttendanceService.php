@@ -9,10 +9,14 @@ use App\Models\User;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class AttendanceService
 {
+    /** A repeat scan of the desk QR only checks a member out once this long has passed since check-in. */
+    public const MIN_MINUTES_BEFORE_QR_CHECKOUT = 5;
+
     public function __construct(protected StreakService $streaks, protected CheckInCodeService $codes) {}
 
     /**
@@ -79,6 +83,19 @@ class AttendanceService
         return $this->checkIn($member, 'self');
     }
 
+    /**
+     * Member scanned the gym's QR code in the app. The member row is locked so two quick scans can't both
+     * check in; returns null when the member was already checked in today.
+     */
+    public function checkInByGymQr(Member $member): ?Attendance
+    {
+        return DB::transaction(function () use ($member): ?Attendance {
+            Member::whereKey($member->id)->lockForUpdate()->first();
+
+            return $this->today($member) ? null : $this->checkIn($member, Attendance::METHOD_GYM_QR);
+        });
+    }
+
     /** The member must be at the gym: the scanned QR has to be their own gym's current check-in code. */
     public function verifyGymCode(Member $member, string $scanned): void
     {
@@ -98,6 +115,20 @@ class AttendanceService
         return $this->checkOut($attendance);
     }
 
+    /**
+     * Guards against a double scan of the desk QR checking the member straight back out.
+     *
+     * @throws ValidationException
+     */
+    public function ensureQrCheckOutIsNotTooSoon(Attendance $attendance): void
+    {
+        $earliestCheckOut = $attendance->check_in_at->copy()->addMinutes(self::MIN_MINUTES_BEFORE_QR_CHECKOUT);
+
+        if (now()->lt($earliestCheckOut)) {
+            throw ValidationException::withMessages(['member' => 'You checked in at '.$attendance->check_in_at->format('h:i A').'. Scan again after '.$earliestCheckOut->format('h:i A').' to check out.']);
+        }
+    }
+
     public function checkOut(Attendance $attendance): Attendance
     {
         if ($attendance->check_out_at) {
@@ -108,6 +139,41 @@ class AttendanceService
         $attendance->save();
 
         return $attendance;
+    }
+
+    /**
+     * Desk QR flow: a signed-in member scans the gym's printed desk QR (the /register/{token} link)
+     * to check in, and scans it again to check out. Works whether or not self check-in is switched on.
+     * A gym using the live screen QR only accepts the printed desk QR for checking out, because a photo
+     * of a printed QR works anywhere.
+     *
+     * @return array{attendance: Attendance, action: 'checked_in'|'checked_out'}
+     */
+    public function handleDeskQrScan(Member $member, string $registerToken): array
+    {
+        $gymToken = (string) $member->gym->register_token;
+
+        if ($gymToken === '' || ! hash_equals($gymToken, trim($registerToken))) {
+            throw ValidationException::withMessages(['member' => "This QR code does not belong to {$member->gym->name}."]);
+        }
+
+        $today = $this->today($member);
+
+        if ($today?->check_out_at) {
+            throw ValidationException::withMessages(['member' => 'Your visit today is already complete ('.$today->check_in_at->format('h:i A').' – '.$today->check_out_at->format('h:i A').').']);
+        }
+
+        if ($today) {
+            $this->ensureQrCheckOutIsNotTooSoon($today);
+
+            return ['attendance' => $this->checkOut($today), 'action' => 'checked_out'];
+        }
+
+        if ($this->codes->mode($member->gym) === CheckInCodeService::SCREEN) {
+            throw ValidationException::withMessages(['member' => 'Please scan the live check-in QR on the screen at the front desk to check in.']);
+        }
+
+        return ['attendance' => $this->checkIn($member, 'desk_qr'), 'action' => 'checked_in'];
     }
 
     /**

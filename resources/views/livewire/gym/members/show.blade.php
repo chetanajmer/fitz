@@ -140,7 +140,7 @@
                         @else
                             <button wire:click="toggleStatus" class="btn-secondary w-full">Mark as {{ $m->status->value === 'active' ? 'inactive' : 'active' }}</button>
                         @endif
-                        <button wire:click="delete" wire:confirm="Delete {{ $m->name }}? Their history is kept but they will no longer appear in lists." class="btn-ghost w-full text-red-600">Delete member</button>
+                        <button wire:click="delete" data-confirm-title="Delete member?" wire:confirm="Delete {{ $m->name }}? Their history is kept but they will no longer appear in lists." class="btn-ghost w-full text-red-600">Delete member</button>
                     </div>
                 @endif
             </div>
@@ -182,7 +182,7 @@
                                     <button wire:click="openFreeze({{ $ms->id }})" class="text-xs font-medium text-sky-700 hover:underline">Freeze</button>
                                 @endif
                                 @if ($canMembership && $status->value !== 'cancelled' && (float) $ms->amount_paid === 0.0)
-                                    <button wire:click="cancelMembership({{ $ms->id }})" wire:confirm="Cancel this membership?" class="text-xs font-medium text-red-600 hover:underline">Cancel</button>
+                                    <button wire:click="cancelMembership({{ $ms->id }})" data-confirm-title="Cancel membership?" wire:confirm="Cancel this membership?" class="text-xs font-medium text-red-600 hover:underline">Cancel</button>
                                 @endif
                             </td>
                         </tr>
@@ -228,7 +228,7 @@
                             <td>{{ $a->check_in_at->format('h:i A') }}</td>
                             <td>{{ $a->check_out_at?->format('h:i A') ?? '—' }}</td>
                             <td>{{ $a->durationLabel() ?? '—' }}</td>
-                            <td><x-ui.badge :color="['qr' => 'indigo', 'self' => 'purple'][$a->method] ?? 'gray'">{{ strtoupper($a->method) }}</x-ui.badge></td>
+                            <td><x-ui.badge :color="$a->methodColor()">{{ $a->methodLabel() }}</x-ui.badge></td>
                         </tr>
                     @empty
                         <tr><td colspan="5"><x-ui.empty message="No attendance recorded." icon="calendar" /></td></tr>
