@@ -15,26 +15,8 @@
             </x-ui.field>
         </div>
 
-        <div class="border-t border-gray-100 px-5 pt-5">
-            <h2 class="card-title">Member mobile app</h2>
-            <p class="hint">Used by <code>GET /api/v1/app/version</code>. Raise <strong>latest</strong> after publishing a new build; raise <strong>minimum</strong> to force older apps to update.</p>
-        </div>
-        <div class="card-body grid gap-4 sm:grid-cols-2">
-            @foreach (['android' => 'Android (Play Store)', 'ios' => 'iOS (App Store)'] as $p => $label)
-                <div wire:key="app-{{ $p }}" class="space-y-3 rounded-lg border border-gray-200 p-4">
-                    <p class="text-sm font-semibold">{{ $label }}</p>
-                    <div class="grid grid-cols-2 gap-3">
-                        <x-ui.field label="Latest version" :name="'settings.'.$p.'_latest_version'"><input wire:model="settings.{{ $p }}_latest_version" class="input font-mono" placeholder="1.0.0"></x-ui.field>
-                        <x-ui.field label="Minimum version" :name="'settings.'.$p.'_min_version'"><input wire:model="settings.{{ $p }}_min_version" class="input font-mono" placeholder="1.0.0"></x-ui.field>
-                    </div>
-                    <x-ui.field label="Store URL" :name="'settings.'.$p.'_store_url'"><input wire:model="settings.{{ $p }}_store_url" class="input"></x-ui.field>
-                    <x-ui.field label="Release notes" :name="'settings.'.$p.'_release_notes'"><textarea wire:model="settings.{{ $p }}_release_notes" rows="2" class="input"></textarea></x-ui.field>
-                </div>
-            @endforeach
-            <x-ui.field label="App maintenance mode" name="settings.app_maintenance_mode">
-                <select wire:model="settings.app_maintenance_mode" class="input"><option value="0">Off</option><option value="1">On — app shows maintenance message</option></select>
-            </x-ui.field>
-            <x-ui.field label="Maintenance message" name="settings.app_maintenance_message"><input wire:model="settings.app_maintenance_message" class="input"></x-ui.field>
+        <div class="border-t border-gray-100 px-5 py-4 text-sm text-gray-600">
+            Mobile app versions, force update and maintenance are on the <a href="{{ route('platform.app-versions') }}" class="font-medium text-indigo-600 hover:underline">App versions</a> page.
         </div>
         <div class="flex justify-end border-t border-gray-100 px-5 py-4"><button type="submit" class="btn-primary">Save settings</button></div>
     </form>

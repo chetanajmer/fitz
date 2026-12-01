@@ -10,6 +10,7 @@
         ['route' => 'platform.invoices', 'match' => 'platform.invoices*', 'icon' => 'receipt', 'label' => 'Invoices & Payments'],
         ['route' => 'platform.ai-coach', 'match' => 'platform.ai-coach', 'icon' => 'sparkles', 'label' => 'AI Coach'],
         ['route' => 'platform.pricing', 'match' => 'platform.pricing', 'icon' => 'tag', 'label' => 'Pricing'],
+        ['route' => 'platform.app-versions', 'match' => 'platform.app-versions', 'icon' => 'device', 'label' => 'App versions'],
         ['route' => 'platform.settings', 'match' => 'platform.settings', 'icon' => 'cog', 'label' => 'Settings'],
     ];
 @endphp

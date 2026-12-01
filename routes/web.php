@@ -170,6 +170,7 @@ Route::prefix('platform')->name('platform.')
         Route::livewire('/cities', Livewire\Platform\Cities::class)->name('cities');
         Route::livewire('/invoices', Livewire\Platform\Invoices::class)->name('invoices');
         Route::get('/invoices/{invoice}', [DocumentController::class, 'platformSaasInvoice'])->name('invoices.show');
+        Route::livewire('/app-versions', Livewire\Platform\AppVersions::class)->name('app-versions');
         Route::livewire('/settings', Livewire\Platform\Settings::class)->name('settings');
         Route::livewire('/account', Livewire\Account::class)->name('account');
     });

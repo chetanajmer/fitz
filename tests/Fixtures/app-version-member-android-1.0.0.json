@@ -1,0 +1,18 @@
+{
+    "success": true,
+    "message": "App is up to date.",
+    "data": {
+        "platform": "android",
+        "current_version": "1.0.0",
+        "latest_version": "1.0.0",
+        "min_supported_version": "1.0.0",
+        "update_available": false,
+        "force_update": false,
+        "store_url": "https://play.google.com/store/apps/details?id=com.gymai.member",
+        "release_notes": null,
+        "maintenance": {
+            "enabled": false,
+            "message": null
+        }
+    }
+}

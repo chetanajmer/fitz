@@ -102,7 +102,7 @@ class PageAccessTest extends TestCase
         foreach ([
             route('platform.dashboard'), route('platform.gyms.index'), route('platform.gyms.show', $gym->id),
             route('platform.gyms.show', [$gym->id, 'tab' => 'invoices']), route('platform.pricing'), route('platform.invoices'),
-            route('platform.invoices', ['tab' => 'payments']), route('platform.invoices.show', $invoice), route('platform.settings'), route('platform.account'),
+            route('platform.invoices', ['tab' => 'payments']), route('platform.invoices.show', $invoice), route('platform.settings'), route('platform.app-versions'), route('platform.account'),
         ] as $url) {
             $this->get($url)->assertOk();
         }

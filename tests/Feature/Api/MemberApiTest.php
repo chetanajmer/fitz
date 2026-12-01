@@ -3,10 +3,10 @@
 namespace Tests\Feature\Api;
 
 use App\Contracts\SmsSender;
+use App\Models\AppVersion;
 use App\Models\Member;
 use App\Models\MemberOtp;
 use App\Models\Membership;
-use App\Models\PlatformSetting;
 use App\Services\MemberService;
 use App\Services\MembershipService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -54,7 +54,7 @@ class MemberApiTest extends TestCase
 
     public function test_version_check_reports_force_and_optional_updates(): void
     {
-        PlatformSetting::put(['android_latest_version' => '1.4.0', 'android_min_version' => '1.2.0']);
+        AppVersion::where('app', 'member')->where('platform', 'android')->first()->update(['latest_version' => '1.4.0', 'min_supported_version' => '1.2.0']);
 
         $this->getJson('/api/v1/app/version?platform=android&version=1.1.9')
             ->assertOk()->assertJsonPath('data.force_update', true)->assertJsonPath('data.update_available', true);
