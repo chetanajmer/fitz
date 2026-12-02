@@ -1,19 +1,23 @@
 <?php
 
+use App\Enums\GymStatus;
 use App\Exceptions\ApiException;
 use App\Jobs\SchedulerHeartbeat;
 use App\Models\AiReport;
 use App\Models\Announcement;
+use App\Models\Attendance;
 use App\Models\Gym;
 use App\Models\GymAiSetting;
 use App\Models\IdempotencyKey;
 use App\Models\Member;
 use App\Models\MembershipPlan;
 use App\Models\Scopes\GymScope;
+use App\Models\User;
 use App\Services\AiAccessService;
 use App\Services\AiReportService;
 use App\Services\BillingService;
 use App\Services\GymProfileService;
+use App\Services\GymRegistrationService;
 use App\Services\MemberOtpService;
 use App\Services\MemberService;
 use App\Services\MembershipService;
@@ -22,6 +26,7 @@ use App\Services\Push\PushMessage;
 use App\Services\PushNotificationService;
 use App\Services\ReminderService;
 use App\Services\StreakService;
+use App\Services\TrainerService;
 use App\Support\NotificationCatalog;
 use App\Support\SystemHealth;
 use App\Tenancy\TenantManager;
@@ -29,6 +34,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 
 Artisan::command('gymai:refresh-memberships', function (MembershipService $memberships) {
     $result = $memberships->refreshStatuses();
@@ -277,3 +283,104 @@ Artisan::command('gymai:demo-member {gym : Gym id or slug} {--name=Play Store Re
         return 0;
     });
 })->purpose('Create or refresh the store review member for OTP_DEMO_PHONE');
+
+// Store review accounts for the staff app: a separate review gym with a gym admin and a trainer (email + password
+// sign-in, no OTP), filled with sample members on first run. Running it again reactivates both and resets the passwords.
+Artisan::command('gymai:demo-staff {email : Gym admin sign-in email} {--trainer-email= : Trainer sign-in email (default: the admin email with +trainer)} {--password= : Password for both accounts (default: a new random one)}', function (GymRegistrationService $registration) {
+    $adminEmail = Str::lower(trim((string) $this->argument('email')));
+    $trainerEmail = Str::lower(trim((string) ($this->option('trainer-email') ?: preg_replace('/@/', '+trainer@', $adminEmail, 1))));
+    $password = (string) ($this->option('password') ?: Str::password(12, symbols: false));
+
+    if (! filter_var($adminEmail, FILTER_VALIDATE_EMAIL) || ! filter_var($trainerEmail, FILTER_VALIDATE_EMAIL) || $adminEmail === $trainerEmail) {
+        $this->error('Give two different, valid email addresses for the gym admin and the trainer.');
+
+        return 1;
+    }
+
+    if (strlen($password) < 8) {
+        $this->error('The password must be at least 8 characters.');
+
+        return 1;
+    }
+
+    $admin = User::where('email', $adminEmail)->first();
+
+    if ($admin && ! $admin->isGymAdmin()) {
+        $this->error("{$adminEmail} already belongs to an account that is not a gym admin. Use another email.");
+
+        return 1;
+    }
+
+    $created = ! $admin;
+    $admin ??= $registration->register([
+        'owner_name' => 'Play Review Admin', 'email' => $adminEmail, 'phone' => null, 'password' => $password,
+        'gym_name' => 'Fitnix Review Gym', 'gym_phone' => null, 'city' => 'Pune', 'address' => 'Store review account (not a real gym)',
+    ], login: false);
+
+    $gym = Gym::find($admin->gym_id);
+    $gym->forceFill(['status' => GymStatus::Active, 'is_active' => true])->save();
+    $admin->forceFill(['password' => $password, 'status' => 'active'])->save();
+
+    $trainer = User::where('email', $trainerEmail)->first();
+
+    if ($trainer && ! ($trainer->isTrainer() && (int) $trainer->gym_id === (int) $gym->id)) {
+        $this->error("{$trainerEmail} already belongs to another account. Pass a different --trainer-email.");
+
+        return 1;
+    }
+
+    app(TenantManager::class)->runAs($gym, function () use (&$trainer, $trainerEmail, $password, $admin, $created) {
+        $trainer ??= app(TrainerService::class)->create(['name' => 'Play Review Trainer', 'email' => $trainerEmail, 'password' => $password, 'specialization' => 'Strength & conditioning']);
+        $trainer->forceFill(['password' => $password, 'status' => 'active'])->save();
+
+        if (! $created) {
+            return;
+        }
+
+        // Private plans keep the review gym out of the public gym listing.
+        $plans = collect([['Monthly', 'monthly', 1500], ['Quarterly', 'quarterly', 4000], ['Yearly', 'yearly', 12000]])
+            ->map(fn (array $plan, int $i) => MembershipPlan::create([
+                'name' => $plan[0], 'duration_type' => $plan[1], 'price' => $plan[2], 'description' => 'Full gym access',
+                'features' => ['Full gym access', 'Locker'], 'is_active' => true, 'is_public' => false, 'sort_order' => $i,
+            ]));
+
+        $members = app(MemberService::class);
+        $memberships = app(MembershipService::class);
+        $names = ['Aarav Shah', 'Diya Patel', 'Vihaan Rao', 'Ananya Iyer', 'Kabir Singh', 'Isha Joshi', 'Reyansh Nair', 'Saanvi Gupta'];
+
+        foreach ($names as $i => $name) {
+            $start = Carbon::today()->subDays([3, 10, 20, 27, 40, 60, 75, 100][$i]);
+            $member = $members->create([
+                'name' => $name, 'phone' => '90000'.str_pad((string) (90 + $i), 5, '0', STR_PAD_LEFT), 'gender' => $i % 2 ? 'female' : 'male',
+                'joining_date' => $start->toDateString(), 'city' => 'Pune', 'fitness_goal' => ['Weight loss', 'Muscle gain', 'General fitness'][$i % 3],
+                'notes' => 'Sample member for store review.',
+            ], ['trainer_id' => $i % 2 ? $trainer->id : null]);
+
+            $plan = $plans[$i % 3];
+            $membership = $memberships->assign($member, $plan, $start->toDateString(), 0, null, [
+                'amount' => $i % 3 === 0 ? round((float) $plan->price / 2) : (float) $plan->price,
+                'method' => ['cash', 'upi', 'card'][$i % 3], 'paid_at' => $start->copy()->setTime(10, 0)->toDateTimeString(),
+            ]);
+
+            foreach (range(1, 7) as $daysAgo) {
+                $day = Carbon::today()->subDays($daysAgo);
+                if (($i + $daysAgo) % 3 === 0 || $day->lt($membership->start_date) || $day->gt($membership->end_date)) {
+                    continue;
+                }
+                $attendance = new Attendance;
+                $attendance->member_id = $member->id;
+                $attendance->date = $day->toDateString();
+                $attendance->check_in_at = $day->copy()->setTime(6 + $i, 15);
+                $attendance->check_out_at = $day->copy()->setTime(7 + $i, 20);
+                $attendance->method = 'manual';
+                $attendance->recorded_by = $admin->id;
+                $attendance->save();
+            }
+        }
+    });
+
+    $this->info(($created ? 'Created' : 'Refreshed')." store review staff accounts at {$gym->name}:");
+    $this->table(['Role', 'Email', 'Password'], [['Gym admin', $adminEmail, $password], ['Trainer', $trainerEmail, $password]]);
+
+    return 0;
+})->purpose('Create or refresh the staff app store review accounts (gym admin + trainer)');

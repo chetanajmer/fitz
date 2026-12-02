@@ -420,4 +420,33 @@ class StaffApiTest extends TestCase
         $this->assertStringStartsWith('http', $data['payload']);
         $this->assertTrue(now()->lt($data['expires_at']) && now()->addSeconds(31)->gt($data['expires_at']));
     }
+
+    public function test_the_demo_staff_command_creates_review_accounts_that_can_sign_in(): void
+    {
+        $this->artisan('gymai:demo-staff', ['email' => 'PlayReview@example.com', '--password' => 'Review-pass-1'])->assertSuccessful();
+
+        $admin = User::where('email', 'playreview@example.com')->sole();
+        $trainer = User::where('email', 'playreview+trainer@example.com')->sole();
+        $this->assertTrue($admin->isGymAdmin());
+        $this->assertTrue($trainer->isTrainer());
+        $this->assertSame($admin->gym_id, $trainer->gym_id);
+        $this->assertNotSame($this->gym->id, $admin->gym_id);
+        $this->assertSame(8, Member::withoutGlobalScopes()->where('gym_id', $admin->gym_id)->count());
+
+        $this->postJson('/api/v1/admin/auth/login', ['email' => 'playreview@example.com', 'password' => 'Review-pass-1'])->assertOk();
+        $this->postJson('/api/v1/admin/auth/login', ['email' => 'playreview+trainer@example.com', 'password' => 'Review-pass-1'])->assertOk();
+
+        // Running it again resets the passwords without adding a second gym or more members.
+        $this->artisan('gymai:demo-staff', ['email' => 'playreview@example.com', '--password' => 'Review-pass-2'])->assertSuccessful();
+
+        $this->assertSame(1, User::where('email', 'playreview@example.com')->count());
+        $this->assertSame(8, Member::withoutGlobalScopes()->where('gym_id', $admin->gym_id)->count());
+        $this->postJson('/api/v1/admin/auth/login', ['email' => 'playreview@example.com', 'password' => 'Review-pass-2'])->assertOk();
+        $this->postJson('/api/v1/admin/auth/login', ['email' => 'playreview+trainer@example.com', 'password' => 'Review-pass-2'])->assertOk();
+    }
+
+    public function test_the_demo_staff_command_refuses_an_email_of_another_account(): void
+    {
+        $this->artisan('gymai:demo-staff', ['email' => $this->createTrainer($this->gym)->email])->assertFailed();
+    }
 }
