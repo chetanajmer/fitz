@@ -19,7 +19,7 @@ class PageAccessTest extends TestCase
         $gym = $this->gymOf($this->createGymOwner('Public Gym'));
         $this->createPlan($gym, ['name' => 'Gold Plan']);
 
-        $this->get('/')->assertOk()->assertSee('₹20');
+        $this->get('/')->assertOk()->assertSee('Lift your')->assertDontSee('₹20');
         $this->get(route('login'))->assertOk();
         $this->get(route('register.gym'))->assertOk();
         $this->get(route('gym.public', $gym->slug))->assertOk()->assertSee('Public Gym')->assertSee('Gold Plan');

@@ -8,8 +8,10 @@
             <div class="mt-10 flex flex-wrap items-center gap-4">
                 <a href="{{ $ctaUrl }}" class="lp-btn lp-btn-solid border-gym-black bg-gym-black text-gym-white shadow-none hover:border-gym-charcoal hover:bg-gym-charcoal">{{ $ctaLabel }} <x-ui.icon name="arrow-right" class="size-4" /></a>
                 <a href="{{ route('member.join') }}" class="lp-btn lp-btn-ghost hover:border-gym-black hover:bg-gym-black hover:text-gym-white">Register as Member</a>
-                <span class="font-bold">{{ $priceLabel }} per active member / month · no setup fee</span>
             </div>
+            @unless ($registrationsOpen)
+                <p class="mt-4 text-sm font-semibold">New registrations are currently paused — contact us to get started.</p>
+            @endunless
         </div>
     </div>
 
@@ -35,7 +37,6 @@
                     <li><a href="#features" class="hover:text-volt">Features</a></li>
                     <li><a href="#members" class="hover:text-volt">Member app</a></li>
                     <li><a href="#ai-coach" class="hover:text-volt">AI Coach</a></li>
-                    <li><a href="#pricing" class="hover:text-volt">Pricing</a></li>
                     @if ($registrationsOpen)
                         <li><a href="{{ route('register.gym') }}" class="hover:text-volt">Register Your Gym</a></li>
                     @endif

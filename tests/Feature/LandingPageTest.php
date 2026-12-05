@@ -15,7 +15,7 @@ class LandingPageTest extends TestCase
     {
         $response = $this->get('/')->assertOk();
 
-        foreach (['home', 'features', 'stats', 'members', 'ai-coach', 'how-it-works', 'discover', 'pricing', 'about', 'faq', 'contact'] as $anchor) {
+        foreach (['home', 'features', 'stats', 'members', 'ai-coach', 'how-it-works', 'discover', 'about', 'faq', 'contact'] as $anchor) {
             $response->assertSee('id="'.$anchor.'"', false);
         }
 
@@ -24,7 +24,7 @@ class LandingPageTest extends TestCase
             ->assertSee('Your members get')
             ->assertSee('Progress report')
             ->assertSee('Get found.')
-            ->assertSee('data-lp-period="12"', false)
+            ->assertSee('data-lp-loader', false)
             ->assertSee('<meta name="description"', false)
             ->assertSee('rel="canonical"', false);
     }
@@ -41,14 +41,19 @@ class LandingPageTest extends TestCase
             ->assertSee('Browse gyms');
     }
 
-    public function test_pricing_uses_the_live_per_member_rate(): void
+    public function test_the_fitnix_price_is_not_shown_on_public_pages(): void
     {
         PricingRate::forceCreate(['price_per_member' => 35, 'effective_from' => now()->subDay()->toDateString()]);
 
         $this->get('/')->assertOk()
-            ->assertSee('₹35')
-            ->assertSee('data-rate="35"', false)
-            ->assertSee(route('register.gym'), false);
+            ->assertDontSee('₹35')
+            ->assertDontSee('per active member')
+            ->assertDontSee('id="pricing"', false)
+            ->assertDontSee('#pricing', false);
+
+        $this->get(route('register.gym'))->assertOk()
+            ->assertDontSee('₹35')
+            ->assertDontSee('per active member');
     }
 
     public function test_ctas_fall_back_to_contact_when_registrations_are_closed(): void

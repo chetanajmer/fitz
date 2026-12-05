@@ -5,8 +5,8 @@
         <div data-lp-flaps class="mt-6 grid grid-cols-2 border-2 border-forest lg:grid-cols-4">
             @foreach ([
                 ['14', 'Connected modules', 'From admissions to analytics.'],
-                [$priceLabel, 'Per active member', 'Billed monthly. Expired and inactive members are free.'],
-                ['₹0', 'Setup fee', 'No registration fee, no lock-in.'],
+                ['24/7', 'Member app', 'Check-ins, plans and progress on the phone.'],
+                ['0', 'Paper registers', 'Attendance, fees and renewals go digital.'],
                 ['3', 'Logins in one', 'Owners, trainers and members.'],
             ] as $i => [$value, $label, $text])
                 <div class="lp-reveal border-forest p-5 sm:p-8 {{ $i % 2 === 0 ? 'border-r-2' : '' }} {{ $i < 2 ? 'border-b-2 lg:border-b-0' : '' }} {{ $i === 1 ? 'lg:border-r-2' : '' }}" style="--d: {{ $i * 90 }}ms">

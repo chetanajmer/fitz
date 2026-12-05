@@ -1,9 +1,6 @@
 @php
     use App\Models\PlatformSetting;
-    use App\Models\PricingRate;
 
-    $price = PricingRate::rateOn();
-    $priceLabel = money($price, fmod($price, 1) != 0.0);
     $registrationsOpen = PlatformSetting::get('allow_registrations', '1') === '1';
     $contact = [
         'email' => PlatformSetting::get('support_email'),
@@ -15,7 +12,7 @@
 @endphp
 <x-layouts.base title="Gym management software" body-class="landing">
     <x-slot:head>
-        <meta name="description" content="Fitnix is all-in-one gym management software: members, memberships, payments, QR attendance, trainers, diet & workout plans, a member app and an AI Coach. {{ $priceLabel }} per active member per month, no setup fee.">
+        <meta name="description" content="Fitnix is all-in-one gym management software: members, memberships, payments, QR attendance, trainers, diet & workout plans, a member app and an AI Coach. Built for Indian gyms.">
         <meta property="og:title" content="Fitnix — Lift your gym">
         <meta property="og:description" content="All-in-one gym management software for memberships, payments, attendance, trainers, a member app and growth.">
         <meta property="og:type" content="website">
@@ -50,7 +47,6 @@
         @include('landing.ai-coach')
         @include('landing.how-it-works')
         @include('landing.discover')
-        @include('landing.pricing')
         @include('landing.about')
         @include('landing.faq')
     </main>

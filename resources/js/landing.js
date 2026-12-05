@@ -15,7 +15,6 @@ gsap.registerPlugin(ScrollTrigger, SplitText);
 
 const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const finePointer = window.matchMedia('(pointer: fine)').matches;
-const inr = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 });
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 
@@ -29,9 +28,9 @@ if (!reduceMotion && finePointer) {
 }
 
 /* ---------------------------------------------------------------- Loader
- * The bar fills while the page loads (at least 0.9 s so it reads as intentional, never more than 2.5 s),
- * then the dumbbell does a last lift and the shutter rolls up. `loaderDone` resolves as the shutter
- * starts rolling, so the hero headline slams in underneath it. */
+ * The bar fills while the page loads (at least 1.3 s so the logo finishes drawing, never more than 2.5 s),
+ * then the mark pulses and the splash is wiped away on the logo's diagonal, an orange band trailing the dark
+ * panel. `loaderDone` resolves as the wipe starts, so the hero headline slams in underneath it. */
 const loaderDone = new Promise((resolve) => {
     const loader = $('[data-lp-loader]');
     if (!loader || reduceMotion) {
@@ -48,7 +47,7 @@ const loaderDone = new Promise((resolve) => {
     const showProgress = () => {
         gsap.set('[data-lp-loader-bar]', { scaleX: progress.value / 100 });
         count.textContent = String(Math.round(progress.value));
-        status.textContent = progress.value < 35 ? 'Chalking up' : progress.value < 75 ? 'Loading plates' : 'Lifting';
+        status.textContent = progress.value < 35 ? 'Warming up' : progress.value < 75 ? 'Setting up the floor' : 'Ready';
     };
     // Creep towards 90% while waiting for the page.
     const creep = gsap.to(progress, { value: 90, duration: 2.2, ease: 'power2.out', onUpdate: showProgress });
@@ -68,12 +67,13 @@ const loaderDone = new Promise((resolve) => {
             },
         })
             .to(progress, { value: 100, duration: 0.35, ease: 'power2.out', onUpdate: showProgress })
-            .to('.lp-db-scene', { scale: 1.25, y: -40, duration: 0.35, ease: 'back.out(2)' }, '<0.1')
+            .to('[data-lp-splash-mark]', { scale: 1.12, duration: 0.3, ease: 'back.out(2.5)' }, '<0.1')
             .add(resolve, '+=0.05')
-            .to(loader, { yPercent: -100, duration: 0.85, ease: 'power4.inOut' });
+            .to('[data-lp-splash-panel]', { '--w': 130, duration: 0.8, ease: 'power4.inOut' })
+            .to('[data-lp-splash-band]', { '--w': 130, duration: 0.8, ease: 'power4.inOut' }, '<0.14');
     };
     const ready = new Promise((done) => (document.readyState === 'complete' ? done() : window.addEventListener('load', done, { once: true })));
-    Promise.all([ready, new Promise((done) => setTimeout(done, 900))]).then(finish);
+    Promise.all([ready, new Promise((done) => setTimeout(done, 1300))]).then(finish);
     setTimeout(finish, 2500);
 });
 
@@ -503,34 +503,6 @@ if (search && !reduceMotion) {
         type(phrases[phrase]);
     };
     if (phrases.length > 1) ScrollTrigger.create({ trigger: search, start: 'top bottom', once: true, onEnter: () => setTimeout(() => erase(phrases[0], phrases[0].length), 1500) });
-}
-
-/* --------------------------------------------------------- Pricing: members cover it */
-// Shows the per-member rate as one line on a member's receipt, so the gym can pass it on.
-const calc = $('[data-lp-calc]');
-if (calc) {
-    const rate = Number(calc.dataset.rate) || 0;
-    const feeInput = $('[data-lp-calc-fee]', calc);
-    const set = (selector, text) => { const el = $(selector, calc); if (el) el.textContent = text; };
-    const rupees = (amount) => `₹${inr.format(amount)}`;
-    let period = 1;
-    const update = () => {
-        const fee = Number(feeInput.value);
-        set('[data-lp-calc-fee-value]', rupees(fee));
-        set('[data-lp-calc-per]', period === 12 ? '/ year' : '/ month');
-        set('[data-lp-calc-fee-line]', rupees(fee * period));
-        set('[data-lp-calc-rate-line]', rupees(rate * period));
-        set('[data-lp-calc-member-pays]', rupees((fee + rate) * period));
-        set('[data-lp-calc-share]', `${inr.format(Math.round((rate / fee) * 1000) / 10)}%`);
-        feeInput.style.setProperty('--fill', `${((fee - feeInput.min) / (feeInput.max - feeInput.min)) * 100}%`);
-    };
-    feeInput.addEventListener('input', update);
-    $$('[data-lp-period]', calc).forEach((button) => button.addEventListener('click', () => {
-        period = Number(button.dataset.lpPeriod);
-        $$('[data-lp-period]', calc).forEach((other) => other.setAttribute('aria-pressed', String(other === button)));
-        update();
-    }));
-    update();
 }
 
 /* --------------------------------------------------------- Deep links */

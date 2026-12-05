@@ -14,7 +14,7 @@
         <div class="max-w-3xl">
             <p class="lp-mono">Member web portal &amp; mobile app</p>
             <h2 data-lp-slam class="lp-display mt-3 text-5xl sm:text-7xl">Your members get <span class="lp-hl">an app, too.</span></h2>
-            <p class="mt-5 max-w-xl text-lg font-medium text-forest/80">Branded with your gym, included in the price. Members join, check in, track progress and follow their plans without calling the desk.</p>
+            <p class="mt-5 max-w-xl text-lg font-medium text-forest/80">Branded with your gym, included with Fitnix. Members join, check in, track progress and follow their plans without calling the desk.</p>
         </div>
 
         <div class="mt-10 grid gap-10 lg:grid-cols-[1fr_22rem] lg:gap-16">

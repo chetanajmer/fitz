@@ -5,7 +5,7 @@
         ['Code sign-in', 'Members and staff sign in with a one-time code by SMS or email.'],
         ['Learn it in minutes', 'A clean panel your front desk understands without a manual.'],
         ['Your data, locked', 'Every gym\'s data is kept separate, and staff only see what their role allows.'],
-        ['Simple monthly bill', 'One rupee price per active member. See every invoice in your panel.'],
+        ['Made for Indian gyms', 'Indian mobile numbers, SMS sign-in codes, UPI payments and rupee receipts.'],
     ];
 @endphp
 <section id="about" data-lp-section class="relative bg-forest py-16 text-chalk sm:py-24">

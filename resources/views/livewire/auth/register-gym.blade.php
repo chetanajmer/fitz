@@ -40,8 +40,7 @@
     <div class="flex flex-col border-t border-gym-border p-6 sm:p-10 lg:border-t-0 lg:border-l lg:p-12">
         <h1 class="text-3xl font-bold tracking-tight text-white sm:text-4xl">Register your gym</h1>
         <p class="mt-3 text-gym-muted">
-            No setup fee. No registration fee. All features included — just <strong class="text-white">{{ money($price, false) }}</strong>
-            <strong class="text-gym-orange">per active member / month</strong>.
+            All features included: members, payments, QR attendance, trainers, the member app and AI Coach.
         </p>
 
         @unless ($open)
@@ -186,7 +185,7 @@
                         <x-ui.field name="terms">
                             <label class="flex items-start gap-2.5 text-sm text-gym-muted">
                                 <input wire:model="terms" type="checkbox" class="mt-0.5 rounded border-gray-300 text-indigo-600">
-                                I agree to be billed {{ money($price, false) }} per active member per month. Enquiries, expired and inactive members are never billed.
+                                I agree to the Fitnix terms, including monthly billing for my gym's active members.
                             </label>
                         </x-ui.field>
                     </div>

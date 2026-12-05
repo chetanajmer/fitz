@@ -30,18 +30,17 @@
             <span class="mt-[0.06em] block pl-[0.3em]"><span class="lp-hl-slant">gym.</span></span>
         </h1>
 
-        {{-- Rotating price sticker --}}
+        {{-- Rotating brand sticker: the Fitnix mark inside a spinning ring of text --}}
         <div data-lp-depth="0.6" class="absolute top-10 right-4 size-28 sm:top-0 sm:size-36 lg:right-8 lg:size-48">
             <svg viewBox="0 0 200 200" class="lp-badge absolute inset-0 size-full" aria-hidden="true">
                 <defs><path id="lp-badge-path" d="M100 100 m-76 0 a76 76 0 1 1 152 0 a76 76 0 1 1 -152 0" /></defs>
                 <circle cx="100" cy="100" r="97" fill="rgb(13 13 13 / 0.72)" stroke="var(--gym-orange)" stroke-width="3" />
                 <circle cx="100" cy="100" r="58" fill="none" stroke="rgb(255 107 0 / 0.35)" stroke-width="1.5" />
-                <text class="lp-mono" fill="var(--gym-orange)" font-size="15" font-weight="700" letter-spacing="4"><textPath href="#lp-badge-path">PER ACTIVE MEMBER ★ NO SETUP FEE ★</textPath></text>
+                <text class="lp-mono" fill="var(--gym-orange)" font-size="15" font-weight="700" letter-spacing="4"><textPath href="#lp-badge-path">GYM SOFTWARE ★ MADE FOR INDIA ★</textPath></text>
             </svg>
-            <p class="absolute inset-0 flex flex-col items-center justify-center text-gym-white">
-                <span class="lp-display text-3xl text-gym-orange sm:text-4xl lg:text-5xl">{{ $priceLabel }}</span>
-                <span class="lp-mono mt-1 text-[0.6rem] font-bold">/ month</span>
-            </p>
+            <span class="absolute inset-0 flex items-center justify-center">
+                <x-brand.mark class="size-12 text-gym-orange drop-shadow-[0_0_14px_rgb(255_107_0/0.55)] sm:size-16 lg:size-20" />
+            </span>
         </div>
 
         {{-- Floating product cards (desktop): parallax with the pointer. Names and figures are demo data. --}}

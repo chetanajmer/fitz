@@ -1,5 +1,5 @@
 @php
-    $navLinks = ['features' => 'Features', 'members' => 'Member app', 'ai-coach' => 'AI Coach', 'pricing' => 'Pricing', 'about' => 'About', 'contact' => 'Contact'];
+    $navLinks = ['features' => 'Features', 'members' => 'Member app', 'ai-coach' => 'AI Coach', 'about' => 'About', 'contact' => 'Contact'];
 @endphp
 <header data-lp-nav class="lp-nav fixed inset-x-0 top-0 z-50">
     <div class="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:h-20 lg:px-8">

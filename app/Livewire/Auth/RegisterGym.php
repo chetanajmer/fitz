@@ -5,7 +5,6 @@ namespace App\Livewire\Auth;
 use App\Models\City;
 use App\Models\Locality;
 use App\Models\PlatformSetting;
-use App\Models\PricingRate;
 use App\Services\GymRegistrationService;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
@@ -151,7 +150,6 @@ class RegisterGym extends Component
     public function render()
     {
         return view('livewire.auth.register-gym', [
-            'price' => PricingRate::rateOn(),
             'cities' => City::active()->orderBy('name')->get(['id', 'name', 'state']),
             'open' => PlatformSetting::get('allow_registrations', '1') === '1',
             'steps' => self::STEPS,
