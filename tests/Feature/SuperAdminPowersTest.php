@@ -285,6 +285,40 @@ class SuperAdminPowersTest extends TestCase
         $this->assertNotNull(User::find($this->gym->owner_id));
     }
 
+    public function test_super_admin_edits_a_members_details(): void
+    {
+        $trainer = $this->createTrainer($this->gym);
+        $member = $this->createMember($this->gym, ['name' => 'Old Name', 'email' => 'old@member.test'], ['portal_password' => 'password']);
+        $neighbour = $this->createMember($this->gym, ['phone' => '9812345678']);
+        $otherGymTrainer = $this->createTrainer($this->gymOf($this->createGymOwner('Other Gym')));
+
+        $this->actingAs($this->admin);
+        $page = Livewire::test(Show::class, ['gym' => $this->gym])
+            ->call('editMember', $member->id)
+            ->assertSet('showMemberEdit', true)
+            ->assertSet('memberForm.name', 'Old Name')
+            ->set('memberForm.phone', $neighbour->phone)
+            ->set('memberTrainerId', (string) $otherGymTrainer->id)
+            ->call('saveMember')
+            ->assertHasErrors(['memberForm.phone', 'memberTrainerId']);
+
+        $page->set('memberForm.phone', '9876501234')
+            ->set('memberForm.name', 'New Name')
+            ->set('memberForm.email', 'new@member.test')
+            ->set('memberForm.status', 'inactive')
+            ->set('memberTrainerId', (string) $trainer->id)
+            ->call('saveMember')
+            ->assertHasNoErrors()
+            ->assertSet('showMemberEdit', false);
+
+        $member = Member::withoutGlobalScopes()->find($member->id);
+        $this->assertSame('New Name', $member->name);
+        $this->assertSame('9876501234', $member->phone);
+        $this->assertSame('inactive', $member->status->value);
+        $this->assertSame($trainer->id, $member->trainer_id);
+        $this->assertSame('new@member.test', $member->user->email);
+    }
+
     public function test_only_the_super_admin_can_delete_gyms_and_members(): void
     {
         $owner = $this->gym->owner;
@@ -293,6 +327,7 @@ class SuperAdminPowersTest extends TestCase
         $this->actingAs($owner)->get(route('platform.gyms.index'))->assertForbidden();
         Livewire::actingAs($owner)->test(Index::class)->call('confirmDelete', $this->gym->id)->assertForbidden();
         Livewire::actingAs($owner)->test(Show::class, ['gym' => $this->gym])->call('deleteMember', $member->id)->assertForbidden();
+        Livewire::actingAs($owner)->test(Show::class, ['gym' => $this->gym])->call('editMember', $member->id)->assertForbidden();
 
         $this->assertNotNull(Gym::find($this->gym->id));
         $this->assertNotNull(Member::withoutGlobalScopes()->find($member->id));

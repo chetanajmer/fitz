@@ -65,6 +65,7 @@
                                     @else
                                         <span class="text-xs text-gray-400" title="No member portal login">App only</span>
                                     @endif
+                                    <button wire:click="editMember({{ $m->id }})" class="ml-3 text-xs font-medium text-gray-700 hover:underline">Edit</button>
                                     <button wire:click="deleteMember({{ $m->id }})" wire:confirm="Permanently delete {{ $m->name }} ({{ $m->member_code }})? Their memberships, payments, attendance and progress are removed too. This cannot be undone." class="ml-3 text-xs font-medium text-red-600 hover:underline">Delete</button>
                                 </td>
                             </tr>
@@ -255,6 +256,61 @@
                 </div>
             </form>
         @endif
+    </x-ui.modal>
+
+    <x-ui.modal wire-model="showMemberEdit" :title="'Edit '.($memberForm['name'] ?? 'member')" max-width="2xl">
+        <form wire:submit="saveMember" class="space-y-5">
+            <div class="grid gap-4 sm:grid-cols-2">
+                <x-ui.field label="Full name" name="memberForm.name" required><input wire:model="memberForm.name" class="input"></x-ui.field>
+                <x-ui.field label="Phone" name="memberForm.phone" required><input wire:model="memberForm.phone" class="input"></x-ui.field>
+                <x-ui.field label="Email" name="memberForm.email"><input wire:model="memberForm.email" type="email" class="input"></x-ui.field>
+                <x-ui.field label="Gender" name="memberForm.gender">
+                    <select wire:model="memberForm.gender" class="input">
+                        <option value="">—</option><option value="male">Male</option><option value="female">Female</option><option value="other">Other</option>
+                    </select>
+                </x-ui.field>
+                <x-ui.field label="Date of birth" name="memberForm.date_of_birth"><input wire:model="memberForm.date_of_birth" type="date" class="input"></x-ui.field>
+                <x-ui.field label="Blood group" name="memberForm.blood_group">
+                    <select wire:model="memberForm.blood_group" class="input">
+                        <option value="">—</option>
+                        @foreach (['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'] as $bg)<option>{{ $bg }}</option>@endforeach
+                    </select>
+                </x-ui.field>
+                <x-ui.field label="Height (cm)" name="memberForm.height_cm"><input wire:model="memberForm.height_cm" type="number" step="0.1" min="50" max="250" class="input"></x-ui.field>
+                <x-ui.field label="Joining date" name="memberForm.joining_date" required><input wire:model="memberForm.joining_date" type="date" class="input"></x-ui.field>
+                <x-ui.field label="Address" name="memberForm.address" class="sm:col-span-2"><input wire:model="memberForm.address" class="input"></x-ui.field>
+                <x-ui.field label="City" name="memberForm.city"><input wire:model="memberForm.city" class="input"></x-ui.field>
+                <x-ui.field label="Status" name="memberForm.status">
+                    <select wire:model="memberForm.status" class="input">
+                        @foreach (\App\Enums\MemberStatus::options() as $value => $label)<option value="{{ $value }}">{{ $label }}</option>@endforeach
+                    </select>
+                </x-ui.field>
+                <x-ui.field label="Assigned trainer" name="memberTrainerId">
+                    <select wire:model="memberTrainerId" class="input">
+                        <option value="">No trainer</option>
+                        @foreach ($memberTrainers as $t)<option value="{{ $t->id }}">{{ $t->name }}</option>@endforeach
+                    </select>
+                </x-ui.field>
+                <x-ui.field label="Fitness goal" name="memberForm.fitness_goal"><input wire:model="memberForm.fitness_goal" class="input"></x-ui.field>
+                <x-ui.field label="Diet preference" name="memberForm.diet_preference">
+                    <select wire:model="memberForm.diet_preference" class="input">
+                        <option value="">—</option>
+                        @foreach (\App\Enums\DietPreference::options() as $value => $label)<option value="{{ $value }}">{{ $label }}</option>@endforeach
+                    </select>
+                </x-ui.field>
+            </div>
+            <div class="grid gap-4 sm:grid-cols-3">
+                <x-ui.field label="Emergency contact" name="memberForm.emergency_contact_name"><input wire:model="memberForm.emergency_contact_name" class="input"></x-ui.field>
+                <x-ui.field label="Emergency phone" name="memberForm.emergency_contact_phone"><input wire:model="memberForm.emergency_contact_phone" class="input"></x-ui.field>
+                <x-ui.field label="Relation" name="memberForm.emergency_contact_relation"><input wire:model="memberForm.emergency_contact_relation" class="input"></x-ui.field>
+            </div>
+            <x-ui.field label="Medical notes" name="memberForm.medical_notes"><textarea wire:model="memberForm.medical_notes" rows="2" class="input"></textarea></x-ui.field>
+            <x-ui.field label="Internal notes" name="memberForm.notes"><textarea wire:model="memberForm.notes" rows="2" class="input"></textarea></x-ui.field>
+            <div class="flex justify-end gap-2">
+                <button type="button" wire:click="$set('showMemberEdit', false)" class="btn-secondary">Cancel</button>
+                <button type="submit" class="btn-primary" wire:loading.attr="disabled" wire:target="saveMember">Save changes</button>
+            </div>
+        </form>
     </x-ui.modal>
 
     <x-ui.modal wire-model="showStatusModal" :title="'Set gym to '.ucfirst($newStatus)" max-width="md">

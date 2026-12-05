@@ -2,7 +2,9 @@
 
 namespace App\Livewire\Platform\Gyms;
 
+use App\Enums\DietPreference;
 use App\Enums\GymStatus;
+use App\Enums\MemberStatus;
 use App\Models\Enquiry;
 use App\Models\Gym;
 use App\Models\GymPricingOverride;
@@ -14,7 +16,9 @@ use App\Models\User;
 use App\Services\AccountPasswordService;
 use App\Services\BillingService;
 use App\Services\ImpersonationService;
+use App\Services\MemberService;
 use App\Services\PlatformGymService;
+use App\Tenancy\TenantManager;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
@@ -80,6 +84,84 @@ class Show extends Component
         $service->changeStatus($this->gym, GymStatus::from($this->newStatus), $this->reason ?: null);
         $this->showStatusModal = false;
         $this->dispatch('notify', message: "Gym is now {$this->gym->status->label()}.");
+    }
+
+    // ---- Edit a member (super admin only) --------------------------------------
+
+    public bool $showMemberEdit = false;
+
+    #[Locked]
+    public ?int $editingMemberId = null;
+
+    /** @var array<string, string> */
+    public array $memberForm = [];
+
+    public string $memberTrainerId = '';
+
+    /** Member fields the super admin can edit (photo and website password stay with the gym). */
+    protected const MEMBER_FIELDS = [
+        'name', 'phone', 'email', 'gender', 'date_of_birth', 'blood_group', 'height_cm', 'address', 'city',
+        'emergency_contact_name', 'emergency_contact_phone', 'emergency_contact_relation',
+        'joining_date', 'fitness_goal', 'diet_preference', 'medical_notes', 'notes', 'status',
+    ];
+
+    public function editMember(int $memberId): void
+    {
+        abort_unless(Auth::user()?->isSuperAdmin(), 403);
+
+        $member = Member::forGym($this->gym)->findOrFail($memberId);
+
+        $this->resetValidation();
+        $this->editingMemberId = $member->id;
+        $this->memberForm = collect(self::MEMBER_FIELDS)->mapWithKeys(fn (string $field) => [$field => match (true) {
+            $member->{$field} instanceof \DateTimeInterface => $member->{$field}->format('Y-m-d'),
+            $member->{$field} instanceof \BackedEnum => (string) $member->{$field}->value,
+            default => (string) $member->{$field},
+        }])->all();
+        $this->memberTrainerId = (string) $member->trainer_id;
+        $this->showMemberEdit = true;
+    }
+
+    public function saveMember(MemberService $members, TenantManager $tenant): void
+    {
+        abort_unless(Auth::user()?->isSuperAdmin(), 403);
+
+        $member = Member::forGym($this->gym)->with('user')->findOrFail((int) $this->editingMemberId);
+
+        $this->validate([
+            'memberForm.name' => 'required|string|max:120',
+            'memberForm.phone' => ['required', 'string', 'min:8', 'max:20',
+                Rule::unique('members', 'phone')->where('gym_id', $this->gym->id)->whereNull('deleted_at')->ignore($member->id)],
+            'memberForm.email' => ['nullable', 'email', 'max:255',
+                ...($member->user ? [Rule::unique('users', 'email')->ignore($member->user->id)] : [])],
+            'memberForm.gender' => 'nullable|in:male,female,other',
+            'memberForm.date_of_birth' => 'nullable|date|before:today',
+            'memberForm.blood_group' => 'nullable|string|max:5',
+            'memberForm.height_cm' => 'nullable|numeric|between:50,250',
+            'memberForm.address' => 'nullable|string|max:255',
+            'memberForm.city' => 'nullable|string|max:80',
+            'memberForm.emergency_contact_name' => 'nullable|string|max:120',
+            'memberForm.emergency_contact_phone' => 'nullable|string|max:20',
+            'memberForm.emergency_contact_relation' => 'nullable|string|max:50',
+            'memberForm.joining_date' => 'required|date',
+            'memberForm.fitness_goal' => 'nullable|string|max:255',
+            'memberForm.diet_preference' => ['nullable', Rule::enum(DietPreference::class)],
+            'memberForm.medical_notes' => 'nullable|string|max:2000',
+            'memberForm.notes' => 'nullable|string|max:2000',
+            'memberForm.status' => ['required', Rule::enum(MemberStatus::class)],
+            'memberTrainerId' => ['nullable', 'integer', Rule::exists('users', 'id')->where('gym_id', $this->gym->id)],
+        ], [
+            'memberForm.phone.unique' => 'Another member of this gym already uses this phone number.',
+            'memberForm.email.unique' => 'Another account already uses this email.',
+        ], collect(self::MEMBER_FIELDS)->mapWithKeys(fn (string $field) => ["memberForm.{$field}" => str_replace('_', ' ', $field)])->all()
+            + ['memberTrainerId' => 'trainer']);
+
+        $data = collect($this->memberForm)->only(self::MEMBER_FIELDS)->map(fn ($value) => $value === '' ? null : $value)->all();
+
+        $tenant->runAs($this->gym, fn () => $members->update($member, $data, ['trainer_id' => $this->memberTrainerId !== '' ? (int) $this->memberTrainerId : null]));
+
+        $this->reset('showMemberEdit', 'editingMemberId', 'memberForm', 'memberTrainerId');
+        $this->dispatch('notify', message: "{$member->name} was updated.");
     }
 
     /** Permanently delete a member of this gym (super admin only). */
@@ -210,6 +292,7 @@ class Show extends Component
         return view('livewire.platform.gyms.show', [
             'g' => $gym,
             'members' => $members,
+            'memberTrainers' => $this->showMemberEdit ? User::trainersOf($gym->id)->orderBy('name')->get(['id', 'name']) : collect(),
             'counts' => [
                 'members' => Member::forGym($gym)->count(),
                 'billable' => Member::forGym($gym)->where('status', 'active')->whereHas('memberships', fn ($m) => $m->withoutGlobalScopes()->valid($today))->count(),
