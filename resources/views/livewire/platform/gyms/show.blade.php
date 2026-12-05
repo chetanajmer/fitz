@@ -65,6 +65,7 @@
                                     @else
                                         <span class="text-xs text-gray-400" title="No member portal login">App only</span>
                                     @endif
+                                    <button wire:click="deleteMember({{ $m->id }})" wire:confirm="Permanently delete {{ $m->name }} ({{ $m->member_code }})? Their memberships, payments, attendance and progress are removed too. This cannot be undone." class="ml-3 text-xs font-medium text-red-600 hover:underline">Delete</button>
                                 </td>
                             </tr>
                         @empty

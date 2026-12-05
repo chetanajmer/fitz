@@ -2,16 +2,21 @@
 
 namespace Tests\Feature;
 
+use App\Livewire\Platform\Gyms\Index;
 use App\Livewire\Platform\Gyms\Show;
 use App\Models\Gym;
 use App\Models\GymPricingOverride;
 use App\Models\ImpersonationToken;
+use App\Models\Member;
+use App\Models\Payment;
+use App\Models\PersonalAccessToken;
 use App\Models\User;
 use App\Services\BillingService;
 use App\Services\ImpersonationService;
 use App\Services\MembershipService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -214,5 +219,82 @@ class SuperAdminPowersTest extends TestCase
         $this->get(app(ImpersonationService::class)->createLink($trainer, $this->admin)['url'])->assertRedirect(route('gym.dashboard'));
         $this->assertAuthenticatedAs($trainer);
         $this->get(route('gym.dashboard'))->assertOk()->assertSee('assigned members');
+    }
+
+    // ---- Permanent deletion -------------------------------------------------------
+
+    public function test_super_admin_deletes_a_gym_with_all_its_accounts_data_and_files(): void
+    {
+        Storage::fake('public');
+        Storage::fake('local');
+        $owner = $this->gym->owner;
+        $trainer = $this->createTrainer($this->gym);
+        $member = $this->createMember($this->gym, ['email' => 'portal@member.test'], ['portal_password' => 'password']);
+        $this->inGym($this->gym, fn () => app(MembershipService::class)->assign($member, $this->createPlan($this->gym), null, 0, null, ['amount' => 1000, 'method' => 'cash']));
+        $member->createToken('member-app');
+        $owner->createToken('staff-app');
+        Storage::disk('public')->put("gyms/{$this->gym->id}/members/a.jpg", 'x');
+        Storage::disk('local')->put("progress-photos/{$this->gym->id}/{$member->id}/b.jpg", 'x');
+
+        $otherGym = $this->gymOf($this->createGymOwner('Keep Me Gym'));
+        $otherMember = $this->createMember($otherGym);
+        Storage::disk('public')->put("gyms/{$otherGym->id}/members/c.jpg", 'x');
+
+        $this->actingAs($this->admin);
+        $page = Livewire::test(Index::class)
+            ->call('confirmDelete', $this->gym->id)
+            ->assertSet('showDelete', true)
+            ->assertSee('Delete Premium Gym?')
+            ->set('confirmSlug', 'wrong-slug')
+            ->call('deleteGym')
+            ->assertHasErrors('confirmSlug');
+        $this->assertNotNull(Gym::find($this->gym->id));
+
+        $page->set('confirmSlug', $this->gym->slug)->call('deleteGym')->assertHasNoErrors()->assertSet('showDelete', false);
+
+        $this->assertNull(Gym::find($this->gym->id));
+        $this->assertSame(0, User::whereIn('id', [$owner->id, $trainer->id, $member->user_id])->count());
+        $this->assertSame(0, Member::withTrashed()->withoutGlobalScopes()->where('gym_id', $this->gym->id)->count());
+        $this->assertSame(0, Payment::withoutGlobalScopes()->where('gym_id', $this->gym->id)->count());
+        $this->assertSame(0, PersonalAccessToken::count());
+        Storage::disk('public')->assertMissing("gyms/{$this->gym->id}/members/a.jpg");
+        Storage::disk('local')->assertMissing("progress-photos/{$this->gym->id}/{$member->id}/b.jpg");
+
+        $this->assertNotNull(Gym::find($otherGym->id));
+        $this->assertNotNull(Member::withoutGlobalScopes()->find($otherMember->id));
+        Storage::disk('public')->assertExists("gyms/{$otherGym->id}/members/c.jpg");
+        $this->assertTrue($this->admin->fresh()->isSuperAdmin());
+    }
+
+    public function test_super_admin_deletes_a_member_permanently(): void
+    {
+        $member = $this->createMember($this->gym, ['email' => 'gone@member.test'], ['portal_password' => 'password']);
+        $kept = $this->createMember($this->gym);
+        $this->inGym($this->gym, fn () => app(MembershipService::class)->assign($member, $this->createPlan($this->gym), null, 0, null, ['amount' => 1000, 'method' => 'cash']));
+        $member->createToken('member-app');
+        $portalLoginId = $member->user_id;
+
+        $this->actingAs($this->admin);
+        Livewire::test(Show::class, ['gym' => $this->gym])->call('deleteMember', $member->id)->assertHasNoErrors();
+
+        $this->assertNull(Member::withTrashed()->withoutGlobalScopes()->find($member->id));
+        $this->assertNull(User::find($portalLoginId));
+        $this->assertSame(0, Payment::withoutGlobalScopes()->where('member_id', $member->id)->count());
+        $this->assertSame(0, PersonalAccessToken::count());
+        $this->assertNotNull(Member::withoutGlobalScopes()->find($kept->id));
+        $this->assertNotNull(User::find($this->gym->owner_id));
+    }
+
+    public function test_only_the_super_admin_can_delete_gyms_and_members(): void
+    {
+        $owner = $this->gym->owner;
+        $member = $this->createMember($this->gym);
+
+        $this->actingAs($owner)->get(route('platform.gyms.index'))->assertForbidden();
+        Livewire::actingAs($owner)->test(Index::class)->call('confirmDelete', $this->gym->id)->assertForbidden();
+        Livewire::actingAs($owner)->test(Show::class, ['gym' => $this->gym])->call('deleteMember', $member->id)->assertForbidden();
+
+        $this->assertNotNull(Gym::find($this->gym->id));
+        $this->assertNotNull(Member::withoutGlobalScopes()->find($member->id));
     }
 }

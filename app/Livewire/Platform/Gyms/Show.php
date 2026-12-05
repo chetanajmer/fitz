@@ -82,6 +82,17 @@ class Show extends Component
         $this->dispatch('notify', message: "Gym is now {$this->gym->status->label()}.");
     }
 
+    /** Permanently delete a member of this gym (super admin only). */
+    public function deleteMember(int $memberId, PlatformGymService $gyms): void
+    {
+        abort_unless(Auth::user()?->isSuperAdmin(), 403);
+
+        $member = Member::forGym($this->gym)->findOrFail($memberId);
+        $gyms->deleteMember($member);
+
+        $this->dispatch('notify', message: "{$member->name} was deleted permanently.");
+    }
+
     // ---- Magic links ("login as") ---------------------------------------------
 
     public bool $showLink = false;
