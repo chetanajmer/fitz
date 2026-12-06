@@ -63,6 +63,8 @@ class Gym extends Model
             'is_active' => 'boolean',
             'status' => GymStatus::class,
             'status_changed_at' => 'datetime',
+            'monthly_fee' => 'decimal:2',
+            'trial_months' => 'integer',
         ];
     }
 
@@ -309,6 +311,61 @@ class Gym extends Model
     public function initials(): string
     {
         return Str::of($this->name)->explode(' ')->filter()->take(2)->map(fn ($w) => Str::upper(Str::substr($w, 0, 1)))->implode('');
+    }
+
+    // ---- Fitnix plan -----------------------------------------------------
+    // monthly_fee / trial_months set by the super admin for this gym; null follows the platform defaults.
+
+    /** The flat monthly fee this gym pays (its own, else the platform default), or null when billed per active member. */
+    public function monthlyFee(): ?float
+    {
+        if ($this->monthly_fee !== null) {
+            return (float) $this->monthly_fee;
+        }
+
+        $default = PlatformSetting::get('default_monthly_fee');
+
+        return $default === null || $default === '' ? null : (float) $default;
+    }
+
+    public function hasFlatFee(): bool
+    {
+        return $this->monthlyFee() !== null;
+    }
+
+    /** Free trial months from registration: the gym's own, else the platform default. */
+    public function trialMonths(): int
+    {
+        return $this->trial_months ?? (int) PlatformSetting::get('default_trial_months', 0);
+    }
+
+    /** True when the super admin gave this gym its own fee or trial instead of the platform defaults. */
+    public function hasCustomPlan(): bool
+    {
+        return $this->monthly_fee !== null || $this->trial_months !== null;
+    }
+
+    /** Last day of the free trial (counted from registration), or null without a trial. */
+    public function trialEndsOn(): ?Carbon
+    {
+        $months = $this->trialMonths();
+
+        return $months > 0
+            ? $this->created_at->copy()->startOfDay()->addMonthsNoOverflow($months)->subDay()
+            : null;
+    }
+
+    /** First day Fitnix bills this gym: the day after the trial, or the registration date. */
+    public function paidPlanStartsOn(): Carbon
+    {
+        return $this->trialEndsOn()?->copy()->addDay() ?? $this->created_at->copy()->startOfDay();
+    }
+
+    public function isOnTrial(?Carbon $date = null): bool
+    {
+        $trialEnd = $this->trialEndsOn();
+
+        return $trialEnd !== null && ($date ?? Carbon::today())->lte($trialEnd);
     }
 
     // ---- Status ---------------------------------------------------------

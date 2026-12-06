@@ -10,6 +10,7 @@ use App\Models\Gym;
 use App\Models\GymPricingOverride;
 use App\Models\ImpersonationToken;
 use App\Models\Member;
+use App\Models\PlatformSetting;
 use App\Models\PricingRate;
 use App\Models\SaasInvoice;
 use App\Models\User;
@@ -55,6 +56,8 @@ class Show extends Component
     {
         $this->gym = $gym;
         $this->customFrom = Carbon::today()->addMonthNoOverflow()->startOfMonth()->toDateString();
+        $this->planFee = $gym->monthly_fee === null ? '' : (string) (float) $gym->monthly_fee;
+        $this->planTrialMonths = $gym->trial_months === null ? '' : (string) $gym->trial_months;
     }
 
     public function updatedSearch(): void
@@ -272,7 +275,36 @@ class Show extends Component
     public function generateInvoice(BillingService $billing): void
     {
         $invoice = $billing->generateInvoice($this->gym, Carbon::today()->subMonthNoOverflow());
-        $this->dispatch('notify', message: $invoice->wasRecentlyCreated ? "Invoice {$invoice->invoice_number} generated." : 'Invoice for last month already exists.');
+        $this->dispatch('notify', message: match (true) {
+            $invoice === null => 'No invoice: last month was inside the free trial.',
+            $invoice->wasRecentlyCreated => "Invoice {$invoice->invoice_number} generated.",
+            default => 'Invoice for last month already exists.',
+        });
+    }
+
+    // ---- Fitnix plan: flat monthly fee and free trial ---------------------------
+
+    /** Empty = the platform default fee. */
+    public string $planFee = '';
+
+    /** Empty = the platform default trial; "0" = no free trial for this gym. */
+    public string $planTrialMonths = '';
+
+    public function savePlan(BillingService $billing): void
+    {
+        abort_unless(Auth::user()?->isSuperAdmin(), 403);
+
+        $this->validate([
+            'planFee' => 'nullable|numeric|min:0|max:1000000',
+            'planTrialMonths' => 'nullable|integer|min:0|max:24',
+        ], [], ['planFee' => 'monthly fee', 'planTrialMonths' => 'free trial']);
+
+        $gym = $billing->setPlan($this->gym, $this->planFee === '' ? null : (float) $this->planFee, $this->planTrialMonths === '' ? null : (int) $this->planTrialMonths);
+        $this->gym = $gym;
+
+        $plan = $gym->hasFlatFee() ? money($gym->monthlyFee()).' / month' : 'per active member';
+        $trial = $gym->trialEndsOn() ? ' Free trial until '.$gym->trialEndsOn()->format('d M Y').'.' : '';
+        $this->dispatch('notify', message: "Plan saved: {$plan}.{$trial}");
     }
 
     public function render(BillingService $billing): View
@@ -309,6 +341,10 @@ class Show extends Component
             'recentLinks' => $this->tab === 'access' ? ImpersonationToken::with(['user', 'creator'])->where('gym_id', $gym->id)->latest()->limit(15)->get() : collect(),
             'pricing' => $billing->rateForGym($gym),
             'standardRate' => PricingRate::rateOn(),
+            'defaultPlan' => [
+                'fee' => filled(PlatformSetting::get('default_monthly_fee')) ? (float) PlatformSetting::get('default_monthly_fee') : null,
+                'trial' => (int) PlatformSetting::get('default_trial_months', 0),
+            ],
             'priceHistory' => $this->tab === 'pricing' ? GymPricingOverride::with('creator')->where('gym_id', $gym->id)->latest('effective_from')->latest('id')->get() : collect(),
         ])->title($gym->name);
     }

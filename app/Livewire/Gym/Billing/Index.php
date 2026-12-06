@@ -21,6 +21,7 @@ class Index extends Component
         $gym = current_gym();
 
         return view('livewire.gym.billing.index', [
+            'gym' => $gym,
             'estimate' => $billing->currentMonthEstimate($gym),
             'outstanding' => $billing->outstandingFor($gym),
             'invoices' => SaasInvoice::where('gym_id', $gym->id)->with('payments')->latest('period_start')->paginate(12),

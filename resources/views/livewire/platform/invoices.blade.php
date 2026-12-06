@@ -30,14 +30,14 @@
         <div class="overflow-x-auto">
             @if ($tab === 'invoices')
                 <table class="table">
-                    <thead><tr><th>Invoice</th><th>Gym</th><th>Period</th><th>Members × rate</th><th>Total</th><th>Balance</th><th>Due</th><th>Status</th><th></th></tr></thead>
+                    <thead><tr><th>Invoice</th><th>Gym</th><th>Period</th><th>Charge</th><th>Total</th><th>Balance</th><th>Due</th><th>Status</th><th></th></tr></thead>
                     <tbody>
                         @forelse ($invoices as $inv)
                             <tr wire:key="i-{{ $inv->id }}">
                                 <td class="font-medium">{{ $inv->invoice_number }}</td>
                                 <td><a href="{{ route('platform.gyms.show', $inv->gym_id) }}" class="hover:text-indigo-600">{{ $inv->gym->name }}</a></td>
                                 <td>{{ $inv->period_start->format('M Y') }}</td>
-                                <td>{{ $inv->active_members }} × {{ money($inv->rate_per_member) }}</td>
+                                <td>{{ $inv->isFlatFee() ? 'Flat '.$inv->rateLabel() : $inv->active_members.' × '.$inv->rateLabel() }}@if ($inv->billedPeriodLabel())<span class="block text-xs text-gray-500">{{ $inv->billedPeriodLabel() }}</span>@endif</td>
                                 <td class="font-semibold">{{ money($inv->total) }}</td>
                                 <td class="{{ $inv->balance() > 0 ? 'font-medium text-red-600' : '' }}">{{ money($inv->balance()) }}</td>
                                 <td class="{{ $inv->isOverdue() ? 'font-medium text-red-600' : '' }}">{{ $inv->due_on->format('d M Y') }}</td>
@@ -105,7 +105,7 @@
 
     <x-ui.modal wire-model="showAdjust" title="Adjust invoice" max-width="md">
         <form wire:submit="saveAdjust" class="space-y-4">
-            @if ($selected)<p class="text-sm text-gray-600">Subtotal {{ money($selected->subtotal) }} ({{ $selected->active_members }} × {{ money($selected->rate_per_member) }}). Use a negative value for a discount or credit.</p>@endif
+            @if ($selected)<p class="text-sm text-gray-600">Subtotal {{ money($selected->subtotal) }} ({{ $selected->isFlatFee() ? 'flat '.$selected->rateLabel() : $selected->active_members.' × '.$selected->rateLabel() }}). Use a negative value for a discount or credit.</p>@endif
             <x-ui.field label="Adjustment (₹)" name="adjustment"><input wire:model="adjustment" type="number" step="0.01" class="input"></x-ui.field>
             <x-ui.field label="Notes (shown on invoice)" name="adjustNotes"><textarea wire:model="adjustNotes" rows="2" class="input"></textarea></x-ui.field>
             <div class="flex justify-end gap-2">

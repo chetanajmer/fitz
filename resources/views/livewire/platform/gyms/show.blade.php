@@ -9,6 +9,8 @@
             <div class="flex flex-wrap items-center gap-2">
                 <h1 class="text-xl font-semibold">{{ $g->name }}</h1>
                 <x-ui.badge :color="$g->status->color()">{{ $g->status->label() }}</x-ui.badge>
+                @if ($g->isOnTrial())<x-ui.badge color="blue">Free trial until {{ $g->trialEndsOn()->format('d M Y') }}</x-ui.badge>@endif
+                @if ($g->hasFlatFee())<x-ui.badge color="purple">{{ money($g->monthlyFee()) }} / month</x-ui.badge>@endif
             </div>
             <p class="text-sm text-gray-500">/{{ $g->slug }} · {{ $g->city }} · registered {{ $g->created_at->format('d M Y') }}</p>
             <p class="text-sm text-gray-500">Owner: <strong class="text-gray-700">{{ $g->owner?->name }}</strong> · {{ $g->owner?->email }} · {{ $g->owner?->phone }}</p>
@@ -26,7 +28,11 @@
         <x-ui.stat label="Members" :value="$counts['members']" icon="users" />
         <x-ui.stat label="Billable now" :value="$counts['billable']" icon="check" color="green" />
         <x-ui.stat label="Trainers" :value="$counts['trainers']" icon="whistle" color="gray" />
-        <x-ui.stat label="This month (est.)" :value="money($estimate['amount'], false)" icon="receipt" color="blue" :hint="$estimate['members'].' × '.money($estimate['rate']).($estimate['custom'] ? ' (custom price)' : '')" />
+        <x-ui.stat label="This month (est.)" :value="money($estimate['amount'], false)" icon="receipt" color="blue" :hint="match (true) {
+            $estimate['on_trial'] => 'Free trial',
+            $estimate['model'] === 'flat' => money($estimate['monthly_fee']).' / month'.($estimate['billed_days'] < $estimate['period_days'] ? ' · '.$estimate['billed_days'].' of '.$estimate['period_days'].' days' : ''),
+            default => $estimate['members'].' × '.money($estimate['rate']).($estimate['custom'] ? ' (custom price)' : '').($estimate['billed_days'] < $estimate['period_days'] ? ' · '.$estimate['billed_days'].' of '.$estimate['period_days'].' days' : ''),
+        }" />
         <x-ui.stat label="Outstanding" :value="money($outstanding, false)" icon="cash" :color="$outstanding > 0 ? 'red' : 'green'" />
     </div>
 
@@ -89,7 +95,7 @@
                                 <td class="font-medium">{{ $inv->invoice_number }}</td>
                                 <td>{{ $inv->period_start->format('M Y') }}</td>
                                 <td>{{ $inv->active_members }}</td>
-                                <td>{{ money($inv->rate_per_member) }}</td>
+                                <td>{{ $inv->rateLabel() }}@if ($inv->billedPeriodLabel())<span class="block text-xs text-gray-500">{{ $inv->billedPeriodLabel() }}</span>@endif</td>
                                 <td class="font-semibold">{{ money($inv->total) }}</td>
                                 <td>{{ money($inv->amount_paid) }}</td>
                                 <td><x-ui.badge :color="$inv->status->color()">{{ $inv->status->label() }}</x-ui.badge></td>
@@ -108,10 +114,42 @@
     @if ($tab === 'pricing')
         <div class="grid gap-6 lg:grid-cols-3">
             <div class="space-y-6">
+                <form wire:submit="savePlan" class="card card-body space-y-4">
+                    <div>
+                        <h2 class="card-title">Plan &amp; free trial</h2>
+                        <p class="mt-1 text-xs text-gray-500">Leave a field on the platform default, or give this gym its own. Defaults are set on the <a href="{{ route('platform.pricing') }}" class="text-indigo-600 hover:underline">Pricing</a> page.</p>
+                    </div>
+                    @php
+                        $defaultFeeLabel = $defaultPlan['fee'] === null ? 'per active member' : money($defaultPlan['fee']).' / month';
+                    @endphp
+                    <x-ui.field label="Monthly fee (₹)" name="planFee" :hint="'Empty = platform default ('.$defaultFeeLabel.')'">
+                        <input wire:model="planFee" type="number" step="0.01" min="0" class="input" placeholder="Default: {{ $defaultFeeLabel }}">
+                    </x-ui.field>
+                    <x-ui.field label="Free trial" name="planTrialMonths" :hint="'Counted from registration ('.$g->created_at->format('d M Y').')'">
+                        <select wire:model="planTrialMonths" class="input">
+                            <option value="">Platform default ({{ $defaultPlan['trial'] ? $defaultPlan['trial'].' '.Str::plural('month', $defaultPlan['trial']) : 'no trial' }})</option>
+                            <option value="0">No free trial</option>
+                            @foreach ([1, 2, 3, 6, 12] as $months)<option value="{{ $months }}">{{ $months }} {{ Str::plural('month', $months) }}</option>@endforeach
+                        </select>
+                    </x-ui.field>
+                    <div class="rounded-lg bg-gray-50 p-3 text-sm text-gray-700">
+                        @if ($g->trialEndsOn())
+                            Free trial {{ $g->isOnTrial() ? 'until' : 'ended' }} <strong>{{ $g->trialEndsOn()->format('d M Y') }}</strong>. Paid plan {{ $g->isOnTrial() ? 'starts' : 'started' }} <strong>{{ $g->paidPlanStartsOn()->format('d M Y') }}</strong>.
+                        @else
+                            No free trial: billing runs from registration.
+                        @endif
+                        <span class="block text-xs text-gray-500">Saved values apply to invoices generated from now on. The month a trial ends in is charged by day.</span>
+                    </div>
+                    <button type="submit" class="btn-primary w-full">Save plan</button>
+                </form>
+
                 <div class="card card-body">
                     <p class="text-xs font-medium tracking-wide text-gray-500 uppercase">Current price</p>
                     <p class="mt-2 text-4xl font-bold">{{ money($pricing['rate']) }}</p>
                     <p class="text-sm text-gray-500">per active member / month</p>
+                    @if ($g->hasFlatFee())
+                        <p class="mt-2 rounded-lg bg-purple-50 p-2 text-xs text-purple-800">Not used while the flat fee of {{ money($g->monthlyFee()) }} / month applies.</p>
+                    @endif
                     @if ($pricing['custom'])
                         <x-ui.badge color="purple" class="mt-3">Custom price</x-ui.badge>
                         <p class="mt-2 text-xs text-gray-500">

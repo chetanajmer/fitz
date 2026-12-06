@@ -4,12 +4,14 @@ namespace Tests\Feature;
 
 use App\Livewire\Platform\Gyms\Index;
 use App\Livewire\Platform\Gyms\Show;
+use App\Livewire\Platform\Pricing;
 use App\Models\Gym;
 use App\Models\GymPricingOverride;
 use App\Models\ImpersonationToken;
 use App\Models\Member;
 use App\Models\Payment;
 use App\Models\PersonalAccessToken;
+use App\Models\PlatformSetting;
 use App\Models\User;
 use App\Services\BillingService;
 use App\Services\ImpersonationService;
@@ -317,6 +319,69 @@ class SuperAdminPowersTest extends TestCase
         $this->assertSame('inactive', $member->status->value);
         $this->assertSame($trainer->id, $member->trainer_id);
         $this->assertSame('new@member.test', $member->user->email);
+    }
+
+    public function test_super_admin_sets_a_flat_fee_and_free_trial_that_the_gym_admin_sees(): void
+    {
+        $owner = $this->gym->owner;
+
+        $this->actingAs($this->admin);
+        Livewire::test(Show::class, ['gym' => $this->gym])
+            ->set('tab', 'pricing')
+            ->set('planFee', '-5')
+            ->set('planTrialMonths', '30')
+            ->call('savePlan')
+            ->assertHasErrors(['planFee', 'planTrialMonths'])
+            ->set('planFee', '1499')
+            ->set('planTrialMonths', '2')
+            ->call('savePlan')
+            ->assertHasNoErrors()
+            ->assertSee('Free trial until 14 Jan 2027');
+
+        $gym = $this->gym->fresh();
+        $this->assertEquals(1499.0, (float) $gym->monthly_fee);
+        $this->assertSame(2, $gym->trial_months);
+
+        $this->actingAs($owner)->get(route('gym.billing'))->assertOk()
+            ->assertSee('Free trial until 14 Jan 2027')
+            ->assertSee('Your paid plan starts on 15 Jan 2027')
+            ->assertSee('1,499');
+
+        Livewire::actingAs($owner)->test(Show::class, ['gym' => $this->gym])->call('savePlan')->assertForbidden();
+
+        // Clearing the fee returns the gym to per-member billing.
+        Livewire::actingAs($this->admin)->test(Show::class, ['gym' => $this->gym])->set('planFee', '')->set('planTrialMonths', '0')->call('savePlan');
+        $this->assertNull($this->gym->fresh()->monthly_fee);
+        $this->assertNull($this->gym->fresh()->trialEndsOn());
+    }
+
+    public function test_super_admin_sets_the_default_plan_that_gyms_without_their_own_follow(): void
+    {
+        $this->actingAs($this->admin);
+        Livewire::test(Pricing::class)
+            ->set('defaultFee', '-1')
+            ->call('saveDefaults')
+            ->assertHasErrors('defaultFee')
+            ->set('defaultFee', '699')
+            ->set('defaultTrialMonths', '1')
+            ->call('saveDefaults')
+            ->assertHasNoErrors();
+
+        $this->assertSame('699', PlatformSetting::get('default_monthly_fee'));
+        $this->assertEquals(699.0, $this->gym->fresh()->monthlyFee());
+        $this->assertSame(1, $this->gym->fresh()->trialMonths());
+
+        // The gym page offers the default and keeps the gym on it until given its own plan.
+        Livewire::test(Show::class, ['gym' => $this->gym])->set('tab', 'pricing')
+            ->assertSee('Platform default (1 month)')
+            ->assertSet('planFee', '')
+            ->assertSet('planTrialMonths', '');
+
+        Livewire::test(Pricing::class)->assertSee('Every gym follows the default plan');
+        app(BillingService::class)->setPlan($this->gym, null, 2);
+        Livewire::test(Pricing::class)->assertSee('Gyms with their own plan (1)')->assertSee('Premium Gym');
+
+        Livewire::actingAs($this->gym->owner)->test(Pricing::class)->call('saveDefaults')->assertForbidden();
     }
 
     public function test_only_the_super_admin_can_delete_gyms_and_members(): void

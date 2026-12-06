@@ -6,6 +6,7 @@ use App\Enums\PlanDuration;
 use App\Models\Gym;
 use App\Models\Member;
 use App\Models\MembershipPlan;
+use App\Models\PlatformSetting;
 use App\Models\User;
 use App\Services\GymRegistrationService;
 use App\Services\MemberService;
@@ -27,6 +28,8 @@ abstract class TestCase extends BaseTestCase
 
         if ($this->seedGymai && in_array(RefreshDatabase::class, class_uses_recursive(static::class), true)) {
             $this->seed([RolesAndPermissionsSeeder::class, PlatformSeeder::class]);
+            // Most tests bill a new gym's first months; the default free trial is covered by its own tests.
+            PlatformSetting::put(['default_trial_months' => '0']);
         }
     }
 

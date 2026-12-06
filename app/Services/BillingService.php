@@ -18,7 +18,8 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
- * SaaS billing: price per active member per month (default ₹20).
+ * SaaS billing: price per active member per month (default ₹20), or a flat monthly fee per gym, after any
+ * free trial months the super admin gives the gym (see charge()).
  *
  * Billable member = member with status "active" who holds a non-cancelled membership
  * whose dates overlap the billing month. Enquiries are never members, so they are
@@ -61,23 +62,86 @@ class BillingService
             : ['rate' => PricingRate::rateOn($date), 'custom' => false, 'override' => null];
     }
 
+    /**
+     * What a gym owes for a period: the free trial is skipped and the paid part of the period is charged by day.
+     * A flat monthly fee (set by the super admin) replaces per-member pricing. Flat fees are charged from the
+     * registration date (or the day after the trial); per-member billing counts the whole month unless a trial
+     * ends inside it, as before.
+     *
+     * @return array{model: string, custom: bool, rate: float, monthly_fee: ?float, members: int, amount: float, on_trial: bool,
+     *     billed_from: ?Carbon, billed_days: int, period_days: int, trial_ends_on: ?Carbon, period_start: Carbon, period_end: Carbon}
+     */
+    public function charge(Gym $gym, Carbon $periodStart, Carbon $periodEnd): array
+    {
+        $periodStart = $periodStart->copy()->startOfDay();
+        $periodEnd = $periodEnd->copy()->startOfDay();
+        $trialEnd = $gym->trialEndsOn();
+        $paidFrom = $gym->hasFlatFee() ? $gym->paidPlanStartsOn() : $trialEnd?->copy()->addDay();
+        $billedFrom = $paidFrom && $paidFrom->gt($periodStart) ? $paidFrom : $periodStart;
+        $periodDays = (int) $periodStart->diffInDays($periodEnd) + 1;
+        $billedDays = $billedFrom->gt($periodEnd) ? 0 : (int) $billedFrom->diffInDays($periodEnd) + 1;
+        $share = $billedDays / $periodDays;
+        $pricing = $this->rateForGym($gym, $billedDays > 0 ? $billedFrom : $periodStart);
+        $members = $billedDays > 0 ? $this->billableMemberCount($gym, $billedFrom, $periodEnd->copy()->endOfDay()) : 0;
+
+        $amount = $gym->hasFlatFee()
+            ? round($gym->monthlyFee() * $share, 2)
+            : round($members * $pricing['rate'] * $share, 2);
+
+        return [
+            'model' => $gym->hasFlatFee() ? 'flat' : 'per_member',
+            'custom' => $pricing['custom'],
+            'rate' => $gym->hasFlatFee() ? 0.0 : $pricing['rate'],
+            'monthly_fee' => $gym->monthlyFee(),
+            'members' => $members,
+            'amount' => $amount,
+            'on_trial' => $billedDays === 0 && $trialEnd !== null && $trialEnd->gte($periodEnd),
+            'billed_from' => $billedDays > 0 ? $billedFrom : null,
+            'billed_days' => $billedDays,
+            'period_days' => $periodDays,
+            'trial_ends_on' => $trialEnd,
+            'period_start' => $periodStart,
+            'period_end' => $periodEnd,
+        ];
+    }
+
     /** Estimate for the running month (not an invoice). */
     public function currentMonthEstimate(Gym $gym): array
     {
-        $start = Carbon::today()->startOfMonth();
-        $end = Carbon::today()->endOfMonth();
-        $count = $this->billableMemberCount($gym, $start, $end);
-        $pricing = $this->rateForGym($gym, $start);
-        $rate = $pricing['rate'];
-
-        return ['members' => $count, 'rate' => $rate, 'custom' => $pricing['custom'], 'amount' => round($count * $rate, 2), 'period_start' => $start, 'period_end' => $end];
+        return $this->charge($gym, Carbon::today()->startOfMonth(), Carbon::today()->endOfMonth());
     }
 
     /**
-     * Generate (or return the existing) invoice for a gym and month.
-     * Values are snapshotted on the invoice so later price changes never alter it.
+     * Set the platform defaults every gym follows unless it has its own: a flat monthly fee (null = billed per
+     * active member at the standard rate) and free trial months from registration. Issued invoices never change.
      */
-    public function generateInvoice(Gym $gym, Carbon $month): SaasInvoice
+    public function setDefaultPlan(?float $monthlyFee, int $trialMonths): void
+    {
+        PlatformSetting::put([
+            'default_monthly_fee' => $monthlyFee === null ? null : (string) round($monthlyFee, 2),
+            'default_trial_months' => (string) $trialMonths,
+        ]);
+    }
+
+    /**
+     * Give one gym its own Fitnix plan (super admin): a flat monthly fee and free trial months from registration.
+     * Null for either follows the platform default. Only invoices generated afterwards use it.
+     */
+    public function setPlan(Gym $gym, ?float $monthlyFee, ?int $trialMonths): Gym
+    {
+        $gym->forceFill([
+            'monthly_fee' => $monthlyFee === null ? null : round($monthlyFee, 2),
+            'trial_months' => $trialMonths,
+        ])->save();
+
+        return $gym;
+    }
+
+    /**
+     * Generate (or return the existing) invoice for a gym and month. Returns null when the whole month falls
+     * inside the gym's free trial. Values are snapshotted on the invoice so later price changes never alter it.
+     */
+    public function generateInvoice(Gym $gym, Carbon $month): ?SaasInvoice
     {
         $start = $month->copy()->startOfMonth();
         $end = $month->copy()->endOfMonth();
@@ -92,32 +156,37 @@ class BillingService
                 return $existing;
             }
 
-            $count = $this->billableMemberCount($gym, $start, $end);
-            $pricing = $this->rateForGym($gym, $start);
-            $rate = $pricing['rate'];
-            $subtotal = round($count * $rate, 2);
+            $charge = $this->charge($gym, $start, $end);
+            if ($charge['billed_days'] === 0) {
+                return null;
+            }
 
             $invoice = new SaasInvoice;
             $invoice->gym_id = $gym->id;
             $invoice->invoice_number = $this->nextInvoiceNumber($start);
             $invoice->period_start = $start;
             $invoice->period_end = $end;
-            $invoice->active_members = $count;
-            $invoice->rate_per_member = $rate;
-            $invoice->subtotal = $subtotal;
+            $invoice->active_members = $charge['members'];
+            $invoice->rate_per_member = $charge['rate'];
+            $invoice->subtotal = $charge['amount'];
             $invoice->adjustment = 0;
-            $invoice->total = $subtotal;
+            $invoice->total = $charge['amount'];
             $invoice->amount_paid = 0;
-            $invoice->status = $subtotal > 0 ? InvoiceStatus::Unpaid : InvoiceStatus::Paid;
+            $invoice->status = $charge['amount'] > 0 ? InvoiceStatus::Unpaid : InvoiceStatus::Paid;
             $invoice->issued_on = Carbon::today();
             $invoice->due_on = Carbon::today()->addDays((int) PlatformSetting::get('invoice_due_days', 15));
             $invoice->meta = [
                 'gym_name' => $gym->name,
                 'gym_city' => $gym->city,
                 'owner_email' => $gym->owner?->email,
-                'billing_rule' => 'Active members with a valid membership during the period',
-                'pricing' => $pricing['custom'] ? 'custom' : 'standard',
+                'billing_rule' => $charge['model'] === 'flat' ? 'Flat monthly fee' : 'Active members with a valid membership during the period',
+                'pricing' => $charge['model'] === 'flat' ? 'flat' : ($charge['custom'] ? 'custom' : 'standard'),
                 'standard_rate' => PricingRate::rateOn($start),
+                'monthly_fee' => $charge['monthly_fee'],
+                'billed_from' => $charge['billed_from']?->toDateString(),
+                'billed_days' => $charge['billed_days'],
+                'period_days' => $charge['period_days'],
+                'trial_ends_on' => $charge['trial_ends_on']?->toDateString(),
             ];
             $invoice->save();
 
@@ -135,7 +204,7 @@ class BillingService
             ->where('status', '!=', 'deactivated')
             ->each(function (Gym $gym) use ($month, &$created, &$skipped) {
                 $invoice = $this->generateInvoice($gym, $month);
-                $invoice->wasRecentlyCreated ? $created++ : $skipped++;
+                $invoice?->wasRecentlyCreated ? $created++ : $skipped++;
             });
 
         return compact('created', 'skipped');

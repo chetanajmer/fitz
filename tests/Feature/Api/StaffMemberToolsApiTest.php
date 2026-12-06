@@ -287,7 +287,19 @@ class StaffMemberToolsApiTest extends TestCase
 
         $api->getJson('/api/v1/admin/billing')->assertOk()
             ->assertJsonPath('data.invoices.0.id', $invoice->id)
-            ->assertJsonPath('data.invoices.0.invoice_number', $invoice->invoice_number);
+            ->assertJsonPath('data.invoices.0.invoice_number', $invoice->invoice_number)
+            ->assertJsonPath('data.invoices.0.pricing_model', 'per_member')
+            ->assertJsonPath('data.plan.pricing_model', 'per_member')
+            ->assertJsonPath('data.plan.trial_ends_on', null);
+
+        app(BillingService::class)->setPlan($this->gym, 799, 1);
+        $this->app['auth']->forgetGuards(); // the next request loads the staff account and its gym afresh
+        $api->getJson('/api/v1/admin/billing')->assertOk()
+            ->assertJsonPath('data.plan.pricing_model', 'flat')
+            ->assertJsonPath('data.plan.monthly_fee', 799)
+            ->assertJsonPath('data.plan.trial_months', 1)
+            ->assertJsonPath('data.plan.trial_ends_on', $this->gym->fresh()->trialEndsOn()->toDateString())
+            ->assertJsonPath('data.plan.paid_plan_starts_on', $this->gym->fresh()->paidPlanStartsOn()->toDateString());
 
         $url = $api->getJson("/api/v1/admin/billing/invoices/{$invoice->id}/document")->assertOk()->json('data.url');
         $this->get($url)->assertOk()->assertSee($invoice->invoice_number);

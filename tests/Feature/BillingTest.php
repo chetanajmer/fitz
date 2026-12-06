@@ -88,6 +88,101 @@ class BillingTest extends TestCase
         $this->assertEquals(0.0, $billing->outstandingFor($gym));
     }
 
+    public function test_flat_fee_gym_is_not_invoiced_during_the_trial_and_pays_by_day_in_the_month_it_ends(): void
+    {
+        $this->travelTo(Carbon::parse('2026-11-15 10:00'));
+        $gym = $this->gymOf($this->createGymOwner());
+        $billing = app(BillingService::class);
+        $billing->setPlan($gym, 999, 1);
+
+        $this->assertSame('2026-12-14', $gym->trialEndsOn()->toDateString());
+        $this->assertSame('2026-12-15', $gym->paidPlanStartsOn()->toDateString());
+        $this->assertTrue($gym->isOnTrial());
+        $this->assertTrue($billing->currentMonthEstimate($gym)['on_trial']);
+        $this->assertEquals(0.0, $billing->currentMonthEstimate($gym)['amount']);
+
+        $this->travelTo(Carbon::parse('2027-02-05'));
+
+        $this->assertNull($billing->generateInvoice($gym, Carbon::parse('2026-11-01')));
+
+        $december = $billing->generateInvoice($gym, Carbon::parse('2026-12-01'));
+        $this->assertTrue($december->isFlatFee());
+        $this->assertTrue($december->isProrated());
+        $this->assertSame(17, $december->meta['billed_days']);
+        $this->assertEquals(547.84, (float) $december->total); // 999 × 17/31
+
+        $january = $billing->generateInvoice($gym, Carbon::parse('2027-01-01'));
+        $this->assertFalse($january->isProrated());
+        $this->assertEquals(999.0, (float) $january->total);
+        $this->assertEquals(0.0, (float) $january->rate_per_member);
+        $this->assertSame(2, SaasInvoice::count());
+    }
+
+    public function test_per_member_gym_with_a_trial_pays_only_for_the_days_after_it(): void
+    {
+        $this->travelTo(Carbon::parse('2026-11-15 10:00'));
+        $gym = $this->gymOf($this->createGymOwner());
+        $plan = $this->createPlan($gym, ['duration_type' => 'yearly', 'duration_days' => 365]);
+        $this->inGym($gym, function () use ($gym, $plan) {
+            app(MembershipService::class)->assign($this->createMember($gym), $plan, '2026-11-15');
+            app(MembershipService::class)->assign($this->createMember($gym), $plan, '2026-11-15');
+        });
+        $billing = app(BillingService::class);
+        $billing->setPlan($gym, null, 2);
+
+        $this->travelTo(Carbon::parse('2027-03-05'));
+
+        $this->assertNull($billing->generateInvoice($gym, Carbon::parse('2026-12-01')));
+
+        $january = $billing->generateInvoice($gym, Carbon::parse('2027-01-01'));
+        $this->assertSame(2, $january->active_members);
+        $this->assertEquals(21.94, (float) $january->total); // 2 × ₹20 × 17/31
+        $this->assertSame('2027-01-15', $january->meta['billed_from']);
+
+        $this->assertEquals(40.0, (float) $billing->generateInvoice($gym, Carbon::parse('2027-02-01'))->total);
+        $this->assertSame(['created' => 0, 'skipped' => 1], $billing->generateForAllGyms(Carbon::parse('2026-12-01')));
+    }
+
+    public function test_every_gym_follows_the_platform_default_plan_unless_it_has_its_own(): void
+    {
+        $this->travelTo(Carbon::parse('2026-10-10 10:00'));
+        $existing = $this->gymOf($this->createGymOwner('Existing Gym'));
+        $special = $this->gymOf($this->createGymOwner('Special Gym'));
+        $billing = app(BillingService::class);
+
+        $this->travelTo(Carbon::parse('2026-12-06'));
+        $billing->setDefaultPlan(499, 1);
+        $billing->setPlan($special, 799, 2);
+        $existing->refresh();
+        $special->refresh();
+
+        // The existing gym follows the defaults: ₹499 / month after a 1-month trial from its registration.
+        $this->assertSame(1, $existing->trialMonths());
+        $this->assertEquals(499.0, $existing->monthlyFee());
+        $this->assertFalse($existing->hasCustomPlan());
+        $this->assertSame('2026-11-09', $existing->trialEndsOn()->toDateString());
+
+        // The special gym keeps its own plan.
+        $this->assertSame(2, $special->trialMonths());
+        $this->assertEquals(799.0, $special->monthlyFee());
+        $this->assertSame('2026-12-09', $special->trialEndsOn()->toDateString());
+
+        $november = $billing->generateInvoice($existing, Carbon::parse('2026-11-01'));
+        $this->assertEquals(349.3, (float) $november->total); // 499 × 21/30 (10–30 Nov)
+        $this->assertNull($billing->generateInvoice($special, Carbon::parse('2026-11-01')));
+
+        // Changing the default moves every gym that follows it, but not the special gym.
+        $billing->setDefaultPlan(null, 3);
+        $this->assertFalse($existing->fresh()->hasFlatFee());
+        $this->assertSame(3, $existing->fresh()->trialMonths());
+        $this->assertSame(2, $special->fresh()->trialMonths());
+
+        // Clearing the gym's own values returns it to the defaults.
+        $billing->setPlan($special, null, null);
+        $this->assertFalse($special->fresh()->hasCustomPlan());
+        $this->assertSame(3, $special->fresh()->trialMonths());
+    }
+
     public function test_generate_invoices_command_runs_for_all_gyms(): void
     {
         $this->createGymOwner('A');

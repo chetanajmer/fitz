@@ -19,6 +19,10 @@ class PlatformSetting extends Model
         'gst_number' => null,
         'allow_registrations' => '1',
 
+        // Fitnix plan for every gym unless the gym has its own (gyms.monthly_fee / gyms.trial_months).
+        'default_monthly_fee' => null, // empty = billed per active member at the standard rate
+        'default_trial_months' => '1',  // free months from registration
+
         // Member mobile app release management (used by GET /api/v1/app/version).
         'android_latest_version' => '1.0.0',
         'android_min_version' => '1.0.0',
