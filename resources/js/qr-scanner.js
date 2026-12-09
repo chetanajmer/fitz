@@ -77,7 +77,8 @@ window.qrScanner = () => ({
                 context.drawImage(video, 0, 0, canvas.width, canvas.height);
                 const text = await read(canvas).catch(() => null);
                 if (run !== this.run) return;
-                if (text?.includes('checkin=')) {
+                // The gym's check-in QR (…?checkin=) or its desk QR (/register/{token}); the server checks it is the member's gym.
+                if (text?.includes('checkin=') || /\/register\/[A-Za-z0-9]{20,64}/.test(text ?? '')) {
                     this.send(text);
                     return;
                 }

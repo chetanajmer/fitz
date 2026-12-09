@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Livewire\Portal\CheckIn;
+use App\Livewire\Portal\Dashboard;
 use App\Models\Attendance;
 use App\Models\Gym;
 use App\Models\Member;
@@ -57,6 +58,48 @@ class DeskQrCheckInTest extends TestCase
             ->assertHasErrors(['member']);
 
         $this->assertSame(1, Attendance::withoutGlobalScopes()->count());
+    }
+
+    public function test_dashboard_scanner_accepts_the_desk_qr_for_check_in_and_check_out(): void
+    {
+        $this->actingAs($this->member->user);
+
+        Livewire::test(Dashboard::class)
+            ->call('checkIn', $this->gym->registerUrl())
+            ->assertHasNoErrors()
+            ->assertDispatched('notify');
+
+        $attendance = Attendance::withoutGlobalScopes()->sole();
+        $this->assertSame('desk_qr', $attendance->method);
+
+        $this->travel(AttendanceService::MIN_MINUTES_BEFORE_QR_CHECKOUT)->minutes();
+
+        Livewire::test(Dashboard::class)
+            ->call('checkOut', $this->gym->registerUrl())
+            ->assertHasNoErrors();
+
+        $this->assertNotNull($attendance->fresh()->check_out_at);
+    }
+
+    public function test_dashboard_scanner_rejects_another_gyms_desk_qr(): void
+    {
+        $otherGym = $this->gymOf($this->createGymOwner('Other Gym'));
+        $this->actingAs($this->member->user);
+
+        Livewire::test(Dashboard::class)
+            ->call('checkIn', $otherGym->registerUrl())
+            ->assertHasErrors(['member']);
+
+        $this->assertSame(0, Attendance::withoutGlobalScopes()->count());
+    }
+
+    public function test_check_in_page_button_opens_the_shared_scanner(): void
+    {
+        $this->actingAs($this->member->user);
+
+        Livewire::test(CheckIn::class)
+            ->assertSee('Scan to check in')
+            ->assertSeeHtml("\$dispatch('scan-qr', 'checkIn')");
     }
 
     public function test_a_second_scan_right_after_checking_in_does_not_check_out(): void
