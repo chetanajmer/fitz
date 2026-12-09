@@ -208,7 +208,11 @@ class Login extends Component
         session()->regenerate();
         $user->forceFill(['last_login_at' => now()])->save();
 
-        return $this->redirect(session()->pull('url.intended', $user->homeRoute()));
+        // The intended URL may be left over from another account (e.g. an admin page opened before logging out),
+        // so it is only followed when it is inside this user's own panel.
+        $intended = session()->pull('url.intended');
+
+        return $this->redirect(is_string($intended) && $user->canBeSentTo($intended) ? $intended : $user->homeRoute());
     }
 
     public function render()

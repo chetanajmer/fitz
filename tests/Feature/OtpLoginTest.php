@@ -64,6 +64,29 @@ class OtpLoginTest extends TestCase
         return $code;
     }
 
+    public function test_member_is_not_sent_to_a_gym_panel_page_left_over_in_the_session(): void
+    {
+        $this->createMember($this->gym, ['email' => 'portal@example.test'], ['portal_password' => 'password']);
+        session(['url.intended' => route('gym.enquiries.index')]);
+
+        Livewire::test(Login::class)
+            ->set('email', 'portal@example.test')
+            ->set('password', 'password')
+            ->call('login')
+            ->assertRedirect(route('portal.dashboard'));
+    }
+
+    public function test_intended_page_inside_the_users_own_panel_is_still_followed(): void
+    {
+        session(['url.intended' => route('gym.enquiries.index')]);
+
+        Livewire::test(Login::class)
+            ->set('email', $this->owner->email)
+            ->set('password', 'password')
+            ->call('login')
+            ->assertRedirect(route('gym.enquiries.index'));
+    }
+
     public function test_member_signs_in_with_a_code_by_sms_and_gets_a_portal_account(): void
     {
         $member = $this->createMember($this->gym, ['phone' => '+91 98765 43210', 'email' => null]);

@@ -95,6 +95,29 @@ class User extends Authenticatable
         };
     }
 
+    /**
+     * False when the URL is inside another role's panel (/app, /me, /platform), so a member is never
+     * sent to the gym panel after login, nor staff to the member portal. Other pages are allowed.
+     */
+    public function canBeSentTo(string $url): bool
+    {
+        $path = '/'.ltrim((string) parse_url($url, PHP_URL_PATH), '/');
+
+        $panels = [
+            '/app' => $this->isGymAdmin() || $this->isTrainer(),
+            '/me' => $this->isMember(),
+            '/platform' => $this->isSuperAdmin(),
+        ];
+
+        foreach ($panels as $prefix => $allowed) {
+            if ($path === $prefix || str_starts_with($path, $prefix.'/')) {
+                return $allowed;
+            }
+        }
+
+        return true;
+    }
+
     public function photoUrl(): string
     {
         return $this->profile_photo_path
