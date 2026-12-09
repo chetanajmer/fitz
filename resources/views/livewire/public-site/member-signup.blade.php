@@ -1,5 +1,10 @@
 @php
-    $steps = [1 => 'City', 2 => 'Gym', 3 => 'Your details', 4 => 'Verify phone'];
+    // Opened from a gym's page the wizard is locked to that gym: only the details and OTP steps are left.
+    $locked = $lockedGymId && $gym;
+    $steps = $locked
+        ? [3 => 'Your details', 4 => 'Verify phone']
+        : [1 => 'City', 2 => 'Gym', 3 => 'Your details', 4 => 'Verify phone'];
+    $stepPosition = fn (int $number): int => array_search($number, array_keys($steps), true) + 1;
     // Left panel: one photo and message per step, cross-fading as the member moves through the form.
     $panels = [
         1 => [
@@ -44,7 +49,10 @@
         ],
     ];
     foreach ($panels as $number => $panel) {
-        $panels[$number]['eyebrow'] = isset($steps[$number]) ? 'Step '.$number.' · '.$steps[$number] : 'All done';
+        $panels[$number]['eyebrow'] = isset($steps[$number]) ? 'Step '.$stepPosition($number).' · '.$steps[$number] : 'All done';
+    }
+    if ($locked) {
+        $panels[3]['text'] = $gym->name.' uses these details to set up your membership, workouts and diet plan.';
     }
     $chip = 'inline-flex items-center gap-1.5 rounded-full border border-gym-border bg-gym-charcoal px-3 py-1.5 text-gym-light';
     $optionCard = 'group flex items-center gap-4 rounded-xl border border-gym-border bg-gym-charcoal p-3 text-left transition duration-200 hover:border-gym-orange/60 hover:bg-gym-orange/5 hover:shadow-[0_0_28px_-10px_rgb(255_107_0/0.7)]';
@@ -53,14 +61,30 @@
 {{-- No backdrop blur on this card: it would trap the fixed gym pop-up inside the card. --}}
 <div class="grid overflow-hidden rounded-[1.75rem] border border-gym-orange/40 bg-gym-black/95 shadow-[0_40px_90px_-40px_rgb(255_107_0/0.55)] lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
     {{-- Left: photo panel that follows the current step --}}
-    <x-ui.photo-panel :panels="$panels" :current="$step" tagline="Find your gym. Train smarter."
-                      :perks="[['map-pin', 'Gyms near you'], ['eye', 'Compare plans'], ['shield', 'Verified by OTP']]" />
+    <x-ui.photo-panel :panels="$panels" :current="$step" tagline="Find your gym. Train smarter." :gym="$locked ? $gym : null"
+                      :perks="$locked ? [['building', 'Joining '.$gym->name], ['shield', 'Verified by OTP']] : [['map-pin', 'Gyms near you'], ['eye', 'Compare plans'], ['shield', 'Verified by OTP']]" />
 
     {{-- Right: the form --}}
     <div class="flex flex-col border-t border-gym-border p-6 sm:p-10 lg:border-t-0 lg:border-l lg:p-12">
         @if ($step < 5)
-            <h1 class="text-3xl font-bold tracking-tight text-white sm:text-4xl">Join a gym</h1>
-            <p class="mt-3 text-gym-muted">Find your gym on Fitnix and register as a member. <strong class="text-gym-orange">The gym confirms your registration.</strong></p>
+            @if ($locked)
+                <div class="mb-6 flex items-center gap-4">
+                    @if ($gym->logoUrl())
+                        <img src="{{ $gym->logoUrl() }}" alt="{{ $gym->name }} logo" class="size-14 shrink-0 rounded-xl bg-white object-contain p-1">
+                    @else
+                        <span class="flex size-14 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-gym-orange to-gym-orange-hover text-xl font-bold text-white">{{ $gym->initials() }}</span>
+                    @endif
+                    <div class="min-w-0">
+                        <p class="truncate text-lg font-semibold text-white">{{ $gym->name }}</p>
+                        <p class="truncate text-sm text-gym-muted">{{ collect([$gym->locality?->name, $city?->name])->filter()->implode(', ') }}</p>
+                    </div>
+                </div>
+                <h1 class="text-3xl font-bold tracking-tight text-white sm:text-4xl">Join {{ $gym->name }}</h1>
+                <p class="mt-3 text-gym-muted">Register as a member of {{ $gym->name }} on Fitnix. <strong class="text-gym-orange">The gym confirms your registration.</strong></p>
+            @else
+                <h1 class="text-3xl font-bold tracking-tight text-white sm:text-4xl">Join a gym</h1>
+                <p class="mt-3 text-gym-muted">Find your gym on Fitnix and register as a member. <strong class="text-gym-orange">The gym confirms your registration.</strong></p>
+            @endif
 
             {{-- Progress: City → Gym → Details → Verify --}}
             <ol class="mt-8 flex items-center gap-2.5" aria-label="Sign-up progress">
@@ -73,7 +97,7 @@
                             'bg-gym-orange text-white ring-4 ring-gym-orange/25 shadow-[0_0_24px_rgb(255_107_0/0.55)]' => $state === 'current',
                             'border-2 border-gym-border text-gym-muted' => $state === 'upcoming',
                         ])>
-                            @if ($state === 'done')<x-ui.icon name="check" class="size-5" />@else{{ $n }}@endif
+                            @if ($state === 'done')<x-ui.icon name="check" class="size-5" />@else{{ $loop->iteration }}@endif
                         </span>
                         <span @class([
                             'hidden text-sm whitespace-nowrap xl:block',
@@ -92,9 +116,9 @@
                     </li>
                 @endforeach
             </ol>
-            <p class="mt-3 text-xs font-medium text-gym-muted xl:hidden">Step {{ $step }} of {{ count($steps) }} · {{ $steps[$step] }}</p>
+            <p class="mt-3 text-xs font-medium text-gym-muted xl:hidden">Step {{ $stepPosition($step) }} of {{ count($steps) }} · {{ $steps[$step] }}</p>
 
-            @if ($step > 1)
+            @if ($step > ($locked ? 3 : 1))
                 <div class="mt-6 flex flex-wrap items-center gap-2 text-sm">
                     @if ($city)<span class="{{ $chip }}"><x-ui.icon name="map-pin" class="size-4 text-gym-orange" />{{ $locality ? $locality->name.', ' : '' }}{{ $city->name }}</span>@endif
                     @if ($gym && $step > 2)<span class="{{ $chip }}"><x-ui.icon name="building" class="size-4 text-gym-orange" />{{ $gym->name }}</span>@endif
@@ -365,7 +389,7 @@
             </div>
         @endif
 
-        @if ($step === 1)
+        @if ($step === 1 || ($locked && $step === 3))
             <div class="mt-8 flex items-center gap-4 text-sm text-gym-muted">
                 <span class="h-px flex-1 bg-gym-border"></span>
                 <span class="flex items-center gap-2">

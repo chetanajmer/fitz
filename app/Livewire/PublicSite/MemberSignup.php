@@ -22,6 +22,10 @@ use Livewire\Component;
  * Website sign-up for new members, one step at a time: city (and locality, in cities that have them)
  * → gym in that city → details → phone OTP. Each gym's public profile can be opened before choosing it. Same rules as the app sign-up (MemberSignupService): the member is created
  * pending and the gym approves them. Members at the gym's desk use the QR form instead.
+ *
+ * Opened from a gym's public page (/join-gym?gym={slug}) the wizard is locked to that gym: city and gym are
+ * filled in, no other gym is listed and every gym-changing action is refused. An unknown or inactive slug
+ * falls back to the normal city → gym flow.
  */
 #[Layout('components.layouts.guest', ['split' => true])]
 #[Title('Join a gym')]
@@ -44,6 +48,10 @@ class MemberSignup extends Component
 
     #[Locked]
     public ?int $gymId = null;
+
+    /** Set when the member came from a gym's page: the only gym they can join here. */
+    #[Locked]
+    public ?int $lockedGymId = null;
 
     /** The gym whose profile is open in the pop-up. */
     #[Locked]
@@ -86,8 +94,30 @@ class MemberSignup extends Component
     /** Honeypot — must stay empty. */
     public string $website = '';
 
+    public function mount(): void
+    {
+        $slug = request()->query('gym');
+        if (! is_string($slug) || $slug === '') {
+            return;
+        }
+
+        $gym = Gym::operational()->where('slug', $slug)
+            ->whereHas('cityRecord', fn ($q) => $q->active())
+            ->first();
+        if (! $gym) {
+            return;
+        }
+
+        $this->lockedGymId = $gym->id;
+        $this->cityId = $gym->city_id;
+        $this->gymId = $gym->id;
+        $this->step = 3;
+    }
+
     public function selectCity(int $cityId): void
     {
+        $this->ensureNotLocked();
+
         $this->cityId = City::active()->findOrFail($cityId)->id;
         $this->localityId = null;
         $this->gymId = null;
@@ -102,6 +132,7 @@ class MemberSignup extends Component
     /** null = every locality of the city. */
     public function selectLocality(?int $localityId = null): void
     {
+        $this->ensureNotLocked();
         abort_unless($this->cityId, 404);
 
         $this->localityId = $localityId === null ? null : Locality::where('city_id', $this->cityId)->findOrFail($localityId)->id;
@@ -111,12 +142,15 @@ class MemberSignup extends Component
 
     public function changeCity(): void
     {
+        $this->ensureNotLocked();
+
         $this->reset('cityId', 'localityId', 'choosingLocality', 'gymId', 'gymSearch', 'localitySearch');
         $this->step = 1;
     }
 
     public function viewGym(int $gymId): void
     {
+        $this->ensureNotLocked();
         abort_unless($this->cityId, 404);
 
         $this->previewGymId = Gym::operational()->where('city_id', $this->cityId)->findOrFail($gymId)->id;
@@ -129,6 +163,7 @@ class MemberSignup extends Component
 
     public function selectGym(int $gymId): void
     {
+        $this->ensureNotLocked();
         abort_unless($this->cityId, 404);
 
         $this->gymId = Gym::operational()->where('city_id', $this->cityId)->findOrFail($gymId)->id;
@@ -139,13 +174,27 @@ class MemberSignup extends Component
     public function back(): void
     {
         $this->resetValidation();
-        $this->step = max(1, min($this->step, 4) - 1);
+        // Locked to one gym, the details step is the first one.
+        $this->step = max($this->lockedGymId ? 3 : 1, min($this->step, 4) - 1);
+    }
+
+    /** City and gym cannot be changed once the wizard is locked to a gym. */
+    protected function ensureNotLocked(): void
+    {
+        abort_if($this->lockedGymId !== null, 404);
+    }
+
+    /** When locked, the gym being joined must be the locked one. */
+    protected function ensureLockedGym(): void
+    {
+        abort_if($this->lockedGymId !== null && $this->gymId !== $this->lockedGymId, 404);
     }
 
     /** Validate the details and text an OTP to the phone. */
     public function sendOtp(MemberSignupService $signup): void
     {
         abort_unless($this->cityId && $this->gymId, 404);
+        $this->ensureLockedGym();
 
         $this->validate($this->detailRules(), [
             'phone.regex' => 'Enter a valid 10-digit mobile number.',
@@ -189,6 +238,7 @@ class MemberSignup extends Component
     public function verify(MemberSignupService $signup): void
     {
         abort_unless($this->step === 4 && $this->cityId && $this->gymId, 404);
+        $this->ensureLockedGym();
 
         $this->validate(['otp' => ['required', 'digits:'.(int) config('gymai.otp.length', 6)]], [], ['otp' => 'OTP']);
         $this->validate($this->detailRules());
@@ -269,7 +319,7 @@ class MemberSignup extends Component
             'cityGymCount' => $this->cityId ? Gym::operational()->where('city_id', $this->cityId)->count() : 0,
             'locality' => $this->localityId ? Locality::find($this->localityId) : null,
             'preview' => $this->previewGymId ? app(GymProfileService::class)->publicSummary(Gym::findOrFail($this->previewGymId)) : null,
-            'gyms' => $this->step === 2 && $this->cityId
+            'gyms' => $this->step === 2 && $this->cityId && ! $this->lockedGymId
                 ? Gym::operational()->with('locality')->where('city_id', $this->cityId)
                     ->when($this->localityId, fn ($q, $id) => $q->where('locality_id', $id))
                     ->when($search !== '', fn ($q) => $q->where('name', 'like', '%'.addcslashes($search, '%_\\').'%'))

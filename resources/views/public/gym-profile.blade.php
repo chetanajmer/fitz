@@ -70,7 +70,7 @@
     $heroImage = $gym->bannerUrl() ?? $photos->first()?->url() ?? asset('images/gym-page/hero.webp');
     $heroIsOwn = $gym->bannerUrl() || $photos->isNotEmpty();
 
-    $joinUrl = route('member.join');
+    $joinUrl = route('member.join', ['gym' => $gym->slug]);
     $sections = collect([
         'about' => 'About',
         'facilities' => $facilities->isNotEmpty() ? 'Facilities' : null,

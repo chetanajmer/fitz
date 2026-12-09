@@ -11,6 +11,8 @@
     /** @var list<array{0: string, 1: string}> [icon, label] */
     'perks' => [],
     'tagline' => 'Powering smarter fitness businesses',
+    /** @var \App\Models\Gym|null Shown in place of the Fitnix brand when the form belongs to one gym. */
+    'gym' => null,
 ])
 @php($currentImage = $panels[$current]['image'])
 <aside {{ $attributes->merge(['class' => 'relative isolate flex min-h-72 flex-col justify-between gap-10 overflow-hidden p-6 sm:p-8 lg:min-h-[46rem] lg:p-10']) }}>
@@ -33,13 +35,27 @@
     <div aria-hidden="true" class="absolute inset-x-0 top-0 -z-10 hidden h-48 bg-gradient-to-b from-gym-black from-50% to-transparent lg:block"></div>
     <div aria-hidden="true" class="absolute inset-0 -z-10 hidden bg-gradient-to-r from-transparent via-transparent to-gym-black/60 lg:block"></div>
 
-    <a href="{{ route('home') }}" class="flex items-center gap-3 self-start">
-        <x-brand.logo size="lg" :wordmark="false" />
-        <span>
-            <span class="block font-display text-3xl leading-none text-white uppercase">Fit<span class="text-gym-orange">nix</span></span>
-            <span class="block text-xs text-gym-light/80 sm:text-sm">{{ $tagline }}</span>
-        </span>
-    </a>
+    @if ($gym)
+        <a href="{{ $gym->publicUrl() }}" class="flex items-center gap-3 self-start">
+            @if ($gym->logoUrl())
+                <img src="{{ $gym->logoUrl() }}" alt="{{ $gym->name }} logo" class="size-14 shrink-0 rounded-xl bg-white object-contain p-1">
+            @else
+                <span class="flex size-14 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-gym-orange to-gym-orange-hover text-xl font-bold text-white">{{ $gym->initials() }}</span>
+            @endif
+            <span class="min-w-0">
+                <span class="block truncate font-display text-2xl leading-none text-white uppercase sm:text-3xl">{{ $gym->name }}</span>
+                <span class="block text-xs text-gym-light/80 sm:text-sm">on Fit<span class="text-gym-orange">nix</span></span>
+            </span>
+        </a>
+    @else
+        <a href="{{ route('home') }}" class="flex items-center gap-3 self-start">
+            <x-brand.logo size="lg" :wordmark="false" />
+            <span>
+                <span class="block font-display text-3xl leading-none text-white uppercase">Fit<span class="text-gym-orange">nix</span></span>
+                <span class="block text-xs text-gym-light/80 sm:text-sm">{{ $tagline }}</span>
+            </span>
+        </a>
+    @endif
 
     <div>
         <span class="block h-1 w-16 rounded-full bg-gym-orange"></span>

@@ -3,10 +3,12 @@
 namespace Tests\Feature;
 
 use App\Contracts\SmsSender;
+use App\Enums\GymStatus;
 use App\Livewire\PublicSite\MemberSignup;
 use App\Models\City;
 use App\Models\Member;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -150,6 +152,69 @@ class MemberSignupWebTest extends TestCase
             $page->call('sendOtp')->assertSee('already registered');
         }
         $page->call('sendOtp')->assertSee('Too many attempts')->assertDontSee('already registered');
+    }
+
+    public function test_join_now_on_a_gym_page_links_to_the_sign_up_locked_to_that_gym(): void
+    {
+        $gym = $this->gymOf($this->createGymOwner('Iron Temple'));
+
+        $this->get($gym->publicUrl())->assertOk()->assertSee(route('member.join', ['gym' => $gym->slug]), false);
+    }
+
+    public function test_sign_up_from_a_gym_page_only_offers_that_gym(): void
+    {
+        $iron = $this->gymOf($this->createGymOwner('Iron Temple'));
+        $this->gymOf($this->createGymOwner('Fit Hub'));
+
+        $this->get(route('member.join', ['gym' => $iron->slug]))->assertOk()
+            ->assertSee('Join Iron Temple')->assertDontSee('Fit Hub')->assertSee($iron->initials());
+
+        $page = Livewire::withQueryParams(['gym' => $iron->slug])->test(MemberSignup::class)
+            ->assertSet('lockedGymId', $iron->id)
+            ->assertSet('gymId', $iron->id)
+            ->assertSet('cityId', $iron->city_id)
+            ->assertSet('step', 3)
+            ->assertSee('Iron Temple')->assertDontSee('Fit Hub')
+            ->call('back')->assertSet('step', 3)
+            ->set('name', 'Locked Joiner')->set('phone', '9811100010')
+            ->call('sendOtp')->assertHasNoErrors()->assertSet('step', 4);
+
+        $page->set('otp', $this->lastOtp())->call('verify')->assertHasNoErrors()->assertSet('step', 5);
+
+        $this->assertSame('Locked Joiner', Member::forGym($iron)->sole()->name);
+    }
+
+    public function test_sign_up_locked_to_a_gym_rejects_another_gym(): void
+    {
+        $iron = $this->gymOf($this->createGymOwner('Iron Temple'));
+        $other = $this->gymOf($this->createGymOwner('Fit Hub'));
+
+        $locked = fn () => Livewire::withQueryParams(['gym' => $iron->slug])->test(MemberSignup::class);
+
+        $locked()->call('selectGym', $other->id)->assertStatus(404);
+        $locked()->call('viewGym', $other->id)->assertStatus(404);
+        $locked()->call('selectCity', $other->city_id)->assertStatus(404);
+        $locked()->call('changeCity')->assertStatus(404);
+
+        $this->expectException(CannotUpdateLockedPropertyException::class);
+        $locked()->set('gymId', $other->id);
+    }
+
+    public function test_unknown_or_inactive_gym_falls_back_to_the_normal_flow(): void
+    {
+        $gym = $this->gymOf($this->createGymOwner('Iron Temple'));
+        $this->gymOf($this->createGymOwner('Fit Hub'));
+        $gym->forceFill(['status' => GymStatus::Suspended])->save();
+
+        foreach (['no-such-gym', $gym->slug] as $slug) {
+            Livewire::withQueryParams(['gym' => $slug])->test(MemberSignup::class)
+                ->assertSet('lockedGymId', null)
+                ->assertSet('step', 1)
+                ->assertSee('Which city is your gym in?')
+                ->call('selectCity', $gym->city_id)
+                ->assertSet('step', 2)
+                ->assertSee('Fit Hub');
+        }
     }
 
     public function test_back_returns_to_the_previous_step(): void
