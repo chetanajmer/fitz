@@ -6,7 +6,6 @@ use App\Contracts\SmsSender;
 use App\Enums\Role;
 use App\Mail\StaffDeletionRequestMail;
 use App\Models\Attendance;
-use App\Models\City;
 use App\Models\Gym;
 use App\Models\Member;
 use App\Models\PlatformSetting;
@@ -109,56 +108,45 @@ class StaffApiTest extends TestCase
         $this->withToken($memberToken)->getJson('/api/v1/me')->assertOk();
     }
 
-    public function test_a_new_mobile_number_gets_an_otp_and_can_register_a_gym_and_sign_in(): void
+    public function test_a_new_mobile_number_is_signed_straight_in_to_a_new_gym_after_the_otp(): void
     {
-        $city = City::where('is_active', true)->firstOrFail();
-
         $this->postJson('/api/v1/admin/auth/send-otp', ['identifier' => '98765 43210'])->assertOk();
         $this->assertCount(1, $this->sent);
         preg_match('/^(\d{6})/', $this->sent[0]['message'], $m);
 
         $token = $this->postJson('/api/v1/admin/auth/verify-otp', ['identifier' => '9876543210', 'otp' => $m[1]])
-            ->assertStatus(404)->assertJsonPath('code', 'REGISTRATION_REQUIRED')->assertJsonPath('data.phone', '9876543210')
-            ->json('data.registration_token');
+            ->assertOk()->assertJsonStructure(['data' => ['token']])->json('data.token');
 
-        $details = ['owner_name' => 'Asha Rao', 'email' => 'asha@newgym.test', 'gym_name' => 'Pulse Fitness', 'city_id' => $city->id, 'terms' => true];
-
-        $this->postJson('/api/v1/admin/auth/register', $details + ['registration_token' => 'wrong'])
-            ->assertStatus(422)->assertJsonPath('code', 'REGISTRATION_EXPIRED');
-        $this->postJson('/api/v1/admin/auth/register', ['email' => $this->owner->email] + $details + ['registration_token' => $token])
-            ->assertStatus(422)->assertJsonValidationErrors('email');
-
-        $this->postJson('/api/v1/admin/auth/register', $details + ['registration_token' => $token, 'device_name' => 'Pixel'])
-            ->assertCreated()->assertJsonStructure(['data' => ['token']]);
-
-        $owner = User::where('email', 'asha@newgym.test')->firstOrFail();
-        $this->assertSame('9876543210', $owner->login_phone);
+        $owner = User::where('login_phone', '9876543210')->firstOrFail();
         $this->assertTrue($owner->isGymAdmin());
-        $this->assertSame('Pulse Fitness', $owner->gym->name);
+        $this->assertNull($owner->email);
+        $this->assertSame('My Gym', $owner->gym->name);
+        $this->assertNull($owner->gym->city_id);
 
-        // The token is single-use, and the number now signs in to the new gym.
-        $this->postJson('/api/v1/admin/auth/register', ['email' => 'x@newgym.test', 'registration_token' => $token] + $details)
-            ->assertStatus(422)->assertJsonPath('code', 'REGISTRATION_EXPIRED');
+        // The owner fills in their details later from the profile.
+        $this->withToken($token)->putJson('/api/v1/admin/me', ['name' => 'Asha Rao', 'email' => 'asha@newgym.test'])->assertOk();
+        $this->assertSame('asha@newgym.test', $owner->fresh()->email);
+
+        // Next time the same number signs in to the same gym.
+        $this->app['auth']->forgetGuards();
         $this->travel(1)->minutes();
         $this->postJson('/api/v1/admin/auth/send-otp', ['identifier' => '9876543210'])->assertOk();
         preg_match('/^(\d{6})/', $this->sent[1]['message'], $m);
         $this->postJson('/api/v1/admin/auth/verify-otp', ['identifier' => '9876543210', 'otp' => $m[1]])
             ->assertOk()->assertJsonPath('data.user.id', $owner->id);
+        $this->assertSame(2, Gym::count());
     }
 
-    public function test_mobile_sign_up_is_refused_while_registrations_are_closed(): void
+    public function test_no_gym_is_created_from_a_new_number_while_registrations_are_closed(): void
     {
         $this->postJson('/api/v1/admin/auth/send-otp', ['identifier' => '9876543210'])->assertOk();
         preg_match('/^(\d{6})/', $this->sent[0]['message'], $m);
-        $token = $this->postJson('/api/v1/admin/auth/verify-otp', ['identifier' => '9876543210', 'otp' => $m[1]])->json('data.registration_token');
 
         PlatformSetting::put(['allow_registrations' => '0']);
 
-        $this->postJson('/api/v1/admin/auth/register', [
-            'registration_token' => $token, 'owner_name' => 'Asha', 'email' => 'asha@newgym.test', 'gym_name' => 'Pulse',
-            'city_id' => City::where('is_active', true)->value('id'), 'terms' => true,
-        ])->assertStatus(403)->assertJsonPath('code', 'REGISTRATIONS_CLOSED');
-        $this->assertNull(User::where('email', 'asha@newgym.test')->first());
+        $this->postJson('/api/v1/admin/auth/verify-otp', ['identifier' => '9876543210', 'otp' => $m[1]])
+            ->assertStatus(404)->assertJsonPath('code', 'NO_STAFF_ACCOUNT');
+        $this->assertSame(1, Gym::count());
     }
 
     public function test_otp_sign_in_sends_only_to_staff_and_answers_strangers_the_same_way(): void

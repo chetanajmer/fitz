@@ -26,8 +26,8 @@ use Illuminate\Support\Str;
  * or number gets the same answer, and a code is only delivered when a staff account exists.
  * When the credentials match several staff accounts, a single-use selection token (5 minutes) lets the app
  * finish the sign-in for the account the person picks.
- * While gym registrations are open, a mobile number without an account also gets a code: once it is verified the
- * app receives a single-use registration token (30 minutes) to register a new gym with that number.
+ * While gym registrations are open, a mobile number without an account also gets a code: once it is verified a new
+ * gym and owner are created for it and the owner is signed in, to finish setting up the gym from the profile.
  */
 class StaffAuthService
 {
@@ -35,8 +35,6 @@ class StaffAuthService
     public const CODE_ACCOUNT = 'staff-app';
 
     public const SELECTION_TTL_SECONDS = 300;
-
-    public const REGISTRATION_TTL_SECONDS = 1800;
 
     public function __construct(protected SmsSender $sms, protected GymRegistrationService $registrations) {}
 
@@ -237,71 +235,29 @@ class StaffAuthService
 
     // ---- Registering a gym with a verified mobile -------------------------------------------------
 
-    /** A single-use token (30 minutes) proving the person verified this 10-digit mobile. */
-    public function issueRegistrationToken(string $digits): string
-    {
-        $token = Str::random(64);
-        Cache::put($this->registrationKey($token), $digits, self::REGISTRATION_TTL_SECONDS);
-
-        return $token;
-    }
-
-    /** The verified mobile of a registration token, without using the token up. */
-    public function registrationPhone(string $token): string
-    {
-        $digits = Cache::get($this->registrationKey($token));
-
-        if (! is_string($digits)) {
-            throw new ApiException('Your mobile verification has expired. Please verify your number again.', 'REGISTRATION_EXPIRED', 422);
-        }
-
-        return $digits;
-    }
-
     /**
-     * Register a new gym whose owner signs in with the verified mobile. Uses the token up.
-     *
-     * @param  array{owner_name:string, email:string, gym_name:string, city_id:int, locality?:?string, address?:?string, map_url?:?string, password?:?string}  $data
+     * Create a gym and its owner for a mobile number that was just verified, so the owner can sign straight in.
+     * The gym starts as "My Gym" without a city and the owner without an email; both are filled in later from
+     * the profile and gym settings. The owner signs in with the mobile and a one-time code.
      */
-    public function registerGym(string $token, array $data): User
+    public function registerWithPhone(string $digits): User
     {
-        if (! self::registrationsOpen()) {
-            throw new ApiException('New gym registrations are currently closed.', 'REGISTRATIONS_CLOSED', 403);
-        }
-
-        $digits = $this->registrationPhone($token);
-
         if (User::where('login_phone', $digits)->exists()) {
-            Cache::forget($this->registrationKey($token));
-
-            throw new ApiException('This mobile number already has an account. Please sign in.', 'PHONE_TAKEN', 409);
+            throw new ApiException('This mobile number belongs to an account that is inactive. Please contact Fitnix support.', 'ACCOUNT_DISABLED', 403);
         }
 
-        $owner = DB::transaction(function () use ($data, $digits) {
+        return DB::transaction(function () use ($digits) {
             $owner = $this->registrations->register([
-                'owner_name' => $data['owner_name'],
-                'email' => $data['email'],
+                'owner_name' => 'Gym Owner',
+                'email' => null,
                 'phone' => $digits,
-                'password' => $data['password'] ?? Str::password(24),
-                'gym_name' => $data['gym_name'],
-                'city_id' => $data['city_id'],
-                'locality' => $data['locality'] ?? null,
-                'address' => $data['address'] ?? null,
-                'map_url' => $data['map_url'] ?? null,
+                'password' => Str::password(32),
+                'gym_name' => 'My Gym',
             ], login: false);
             $owner->forceFill(['login_phone' => $digits])->save();
 
-            return $owner;
+            return $owner->load('gym');
         });
-
-        Cache::forget($this->registrationKey($token));
-
-        return $owner->load('gym');
-    }
-
-    protected function registrationKey(string $token): string
-    {
-        return 'staff-app-registration:'.hash('sha256', $token);
     }
 
     // ---- Tokens -------------------------------------------------------------------------------------

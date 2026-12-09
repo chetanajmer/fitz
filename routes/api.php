@@ -142,7 +142,6 @@ Route::prefix('v1/admin')->name('api.v1.admin.')->group(function () {
         Route::post('send-otp', [StaffAuthController::class, 'sendOtp'])->middleware('throttle:staff-otp-send')->name('send-otp');
         Route::post('verify-otp', [StaffAuthController::class, 'verifyOtp'])->middleware('throttle:staff-otp-verify')->name('verify-otp');
         Route::post('select-account', [StaffAuthController::class, 'selectAccount'])->middleware('throttle:staff-auth')->name('select-account');
-        Route::post('register', [StaffAuthController::class, 'register'])->middleware('throttle:staff-auth')->name('register');
     });
 
     Route::middleware(['auth:staff', 'staff.api'])->group(function () {

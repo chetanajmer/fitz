@@ -11,8 +11,6 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
-use Illuminate\Validation\Rule;
-use Illuminate\Validation\Rules\Password;
 
 /** Staff app sign-in: /api/v1/admin/auth/* */
 class AuthController extends AdminController
@@ -70,13 +68,9 @@ class AuthController extends AdminController
         $accounts = $this->auth->staffAccounts($identifier);
 
         if ($accounts->isEmpty() && StaffAuthService::channel($identifier) === 'sms' && StaffAuthService::registrationsOpen()) {
-            $digits = StaffAuthService::destination($identifier);
+            $owner = $this->auth->registerWithPhone(StaffAuthService::destination($identifier));
 
-            throw new ApiException('Mobile verified. Tell us about your gym to finish signing up.', 'REGISTRATION_REQUIRED', 404, [
-                'registration_token' => $this->auth->issueRegistrationToken($digits),
-                'phone' => $digits,
-                'expires_in' => StaffAuthService::REGISTRATION_TTL_SECONDS,
-            ]);
+            return $this->tokenResponse($owner, $data['device_name'] ?? null, 'Welcome to Fitnix! Add your gym details from your profile.');
         }
 
         if ($accounts->isEmpty()) {
@@ -84,32 +78,6 @@ class AuthController extends AdminController
         }
 
         return $this->signInOrChoose($request, $accounts, $data['device_name'] ?? null);
-    }
-
-    /**
-     * POST /admin/auth/register { registration_token, owner_name, email, gym_name, city_id, locality?, address?, map_url?,
-     * password?, password_confirmation?, terms, device_name? } — registers a gym for a mobile verified with verify-otp
-     * and signs its owner in. The owner signs in later with the mobile (OTP) or, when given, the password.
-     */
-    public function register(Request $request): JsonResponse
-    {
-        $data = $request->validate([
-            'registration_token' => ['required', 'string', 'max:100'],
-            'owner_name' => ['required', 'string', 'max:120'],
-            'email' => ['required', 'email', 'max:255', 'unique:users,email'],
-            'gym_name' => ['required', 'string', 'min:2', 'max:120'],
-            'city_id' => ['required', 'integer', Rule::exists('cities', 'id')->where('is_active', true)],
-            'locality' => ['nullable', 'string', 'max:80'],
-            'address' => ['nullable', 'string', 'max:255'],
-            'map_url' => ['nullable', 'url:http,https', 'max:500'],
-            'password' => ['nullable', 'string', 'confirmed', Password::min(8)],
-            'terms' => ['accepted'],
-            'device_name' => ['nullable', 'string', 'max:100'],
-        ], [], ['owner_name' => 'name', 'city_id' => 'city', 'map_url' => 'location link']);
-
-        $owner = $this->auth->registerGym($data['registration_token'], $data);
-
-        return $this->tokenResponse($owner, $data['device_name'] ?? null, 'Welcome to Fitnix! Your gym is ready.', 201);
     }
 
     /** POST /admin/auth/select-account { selection_token, account, device_name? } */
@@ -149,12 +117,12 @@ class AuthController extends AdminController
         ]);
     }
 
-    protected function tokenResponse(User $user, ?string $deviceName, string $message = 'Login successful.', int $status = 200): JsonResponse
+    protected function tokenResponse(User $user, ?string $deviceName, string $message = 'Login successful.'): JsonResponse
     {
         $token = $this->auth->issueToken($user, $deviceName);
         $profile = $this->tenant->runAs($user->gym, fn () => $this->staffProfile($user));
 
-        return $this->success(['token' => $token, 'token_type' => 'Bearer'] + $profile, $message, $status);
+        return $this->success(['token' => $token, 'token_type' => 'Bearer'] + $profile, $message);
     }
 
     protected function maskedDestination(string $identifier): string

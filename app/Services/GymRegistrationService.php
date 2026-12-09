@@ -17,14 +17,14 @@ class GymRegistrationService
      * Create owner + gym atomically, link them, assign gym_admin and sign the owner in.
      * The gym's city is `city_id` (from the active list) or, for seeders, a `city` name.
      *
-     * @param  array{owner_name:string, email:string, phone:?string, password:string, gym_name:string, gym_phone:?string, city_id?:?int, city?:?string, address:?string, map_url?:?string, locality?:?string}  $data
+     * @param  array{owner_name:string, email:?string, phone:?string, password:string, gym_name:string, gym_phone:?string, city_id?:?int, city?:?string, address:?string, map_url?:?string, locality?:?string}  $data
      */
     public function register(array $data, bool $login = true): User
     {
         $owner = DB::transaction(function () use ($data) {
             $owner = User::create([
                 'name' => $data['owner_name'],
-                'email' => strtolower($data['email']),
+                'email' => isset($data['email']) ? strtolower($data['email']) : null,
                 'phone' => $data['phone'] ?? null,
                 'password' => $data['password'],
                 'status' => 'active',
@@ -33,7 +33,7 @@ class GymRegistrationService
             $gym = new Gym([
                 'name' => $data['gym_name'],
                 'phone' => $data['gym_phone'] ?? $data['phone'] ?? null,
-                'email' => strtolower($data['email']),
+                'email' => isset($data['email']) ? strtolower($data['email']) : null,
                 'address' => $data['address'] ?? null,
                 'map_url' => $data['map_url'] ?? null,
             ]);
