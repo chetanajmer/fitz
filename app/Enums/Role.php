@@ -12,6 +12,7 @@ enum Role: string
     case GymAdmin = 'gym_admin';
     case Trainer = 'trainer';
     case Member = 'member';
+    case Partner = 'partner';
 
     /** Permissions granted to each role. Super Admin bypasses all checks via Gate::before. */
     public function permissions(): array
@@ -29,6 +30,7 @@ enum Role: string
             // Trainers get their sections as direct, per-trainer grants (see App\Support\TrainerAccess).
             self::Trainer => ['gym.dashboard'],
             self::Member => ['portal.access'],
+            self::Partner => ['partner.panel'],
         };
     }
 }

@@ -80,6 +80,17 @@ class User extends Authenticatable
         return $this->hasRole(Role::Member->value);
     }
 
+    public function isPartner(): bool
+    {
+        return $this->hasRole(Role::Partner->value);
+    }
+
+    /** Referral partner profile for users with the "partner" role. */
+    public function partner(): HasOne
+    {
+        return $this->hasOne(Partner::class);
+    }
+
     public function isActive(): bool
     {
         return $this->status === 'active';
@@ -92,6 +103,7 @@ class User extends Authenticatable
             $this->isSuperAdmin() => route('platform.dashboard'),
             $this->isGymAdmin(), $this->isTrainer() => route('gym.dashboard'),
             $this->isMember() => route('portal.dashboard'),
+            $this->isPartner() => route('partner.dashboard'),
             default => route('home'),
         };
     }

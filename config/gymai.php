@@ -51,6 +51,6 @@ return [
         'member', 'members', 'livewire', 'up', 'storage', 'build', 'assets', 'css', 'js', 'images',
         'password', 'forgot-password', 'reset-password', 'dashboard', 'pricing', 'about', 'contact',
         'terms', 'privacy', 'privacy-policy', 'delete-account', 'help', 'support', 'gymai', 'www', 'mail', 'checkin', 'receipt', 'invoice',
-        'suspended', 'login-as', 'favicon.ico', 'robots.txt', 'gyms',
+        'suspended', 'login-as', 'favicon.ico', 'robots.txt', 'gyms', 'partner', 'partners',
     ],
 ];

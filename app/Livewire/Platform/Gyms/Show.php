@@ -10,6 +10,7 @@ use App\Models\Gym;
 use App\Models\GymPricingOverride;
 use App\Models\ImpersonationToken;
 use App\Models\Member;
+use App\Models\Partner;
 use App\Models\PlatformSetting;
 use App\Models\PricingRate;
 use App\Models\SaasInvoice;
@@ -18,6 +19,7 @@ use App\Services\AccountPasswordService;
 use App\Services\BillingService;
 use App\Services\ImpersonationService;
 use App\Services\MemberService;
+use App\Services\PartnerService;
 use App\Services\PlatformGymService;
 use App\Tenancy\TenantManager;
 use Illuminate\Contracts\View\View;
@@ -58,6 +60,7 @@ class Show extends Component
         $this->customFrom = Carbon::today()->addMonthNoOverflow()->startOfMonth()->toDateString();
         $this->planFee = $gym->monthly_fee === null ? '' : (string) (float) $gym->monthly_fee;
         $this->planTrialMonths = $gym->trial_months === null ? '' : (string) $gym->trial_months;
+        $this->partnerId = $gym->partner_id === null ? '' : (string) $gym->partner_id;
     }
 
     public function updatedSearch(): void
@@ -307,9 +310,26 @@ class Show extends Component
         $this->dispatch('notify', message: "Plan saved: {$plan}.{$trial}");
     }
 
+    // ---- Referral partner -----------------------------------------------------------
+
+    /** Empty = no partner. */
+    public string $partnerId = '';
+
+    public function savePartner(PartnerService $partners): void
+    {
+        abort_unless(Auth::user()?->isSuperAdmin(), 403);
+
+        $this->validate(['partnerId' => 'nullable|integer|exists:partners,id'], [], ['partnerId' => 'partner']);
+
+        $partner = $this->partnerId === '' ? null : Partner::findOrFail((int) $this->partnerId);
+        $this->gym = $partners->assignGym($this->gym, $partner);
+
+        $this->dispatch('notify', message: $partner ? "Gym credited to {$partner->name}." : 'Gym no longer credited to a partner.');
+    }
+
     public function render(BillingService $billing): View
     {
-        $gym = $this->gym->fresh(['owner']);
+        $gym = $this->gym->fresh(['owner', 'partner']);
         $today = Carbon::today()->toDateString();
 
         // Platform view: explicitly constrained to this gym.
@@ -341,6 +361,7 @@ class Show extends Component
             'recentLinks' => $this->tab === 'access' ? ImpersonationToken::with(['user', 'creator'])->where('gym_id', $gym->id)->latest()->limit(15)->get() : collect(),
             'pricing' => $billing->rateForGym($gym),
             'standardRate' => PricingRate::rateOn(),
+            'partners' => Partner::orderBy('name')->get(['id', 'name', 'status']),
             'defaultPlan' => [
                 'fee' => filled(PlatformSetting::get('default_monthly_fee')) ? (float) PlatformSetting::get('default_monthly_fee') : null,
                 'trial' => (int) PlatformSetting::get('default_trial_months', 0),

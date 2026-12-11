@@ -133,7 +133,7 @@ class Account extends Component
     protected function staffUser(): User
     {
         $user = Auth::user();
-        abort_if($user->isSuperAdmin() || $user->isMember(), 403);
+        abort_if($user->isSuperAdmin() || $user->isMember() || $user->isPartner(), 403);
 
         return $user;
     }
@@ -144,6 +144,7 @@ class Account extends Component
         $layout = match (true) {
             $user->isSuperAdmin() => 'components.layouts.platform',
             $user->isMember() => 'components.layouts.portal',
+            $user->isPartner() => 'components.layouts.partner',
             default => 'components.layouts.gym',
         };
 

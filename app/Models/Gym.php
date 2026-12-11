@@ -73,6 +73,12 @@ class Gym extends Model
         return 'slug';
     }
 
+    /** Referral partner who onboarded the gym. */
+    public function partner(): BelongsTo
+    {
+        return $this->belongsTo(Partner::class);
+    }
+
     public function owner(): BelongsTo
     {
         return $this->belongsTo(User::class, 'owner_id');

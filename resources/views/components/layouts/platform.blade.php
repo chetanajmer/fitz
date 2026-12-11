@@ -3,6 +3,7 @@
     $links = [
         ['route' => 'platform.dashboard', 'match' => 'platform.dashboard', 'icon' => 'home', 'label' => 'Overview'],
         ['route' => 'platform.gyms.index', 'match' => 'platform.gyms.*', 'icon' => 'building', 'label' => 'Gyms'],
+        ['route' => 'platform.partners.index', 'match' => 'platform.partners.*', 'icon' => 'users', 'label' => 'Partners'],
         ['route' => 'platform.cities', 'match' => 'platform.cities', 'icon' => 'globe', 'label' => 'Cities'],
         ['route' => 'platform.leads', 'match' => 'platform.leads', 'icon' => 'inbox', 'label' => 'App Leads', 'badge' => \App\Models\PlatformLead::where('status', 'new')->count()],
         ['route' => 'platform.notifications', 'match' => 'platform.notifications', 'icon' => 'bell', 'label' => 'App Notifications', 'badge' => \App\Models\Announcement::withoutGlobalScope(\App\Models\Scopes\GymScope::class)->where('status', 'pending')->count()],

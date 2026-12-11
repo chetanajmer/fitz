@@ -162,6 +162,8 @@ Route::prefix('platform')->name('platform.')
         Route::livewire('/', Livewire\Platform\Dashboard::class)->name('dashboard');
         Route::livewire('/gyms', Livewire\Platform\Gyms\Index::class)->name('gyms.index');
         Route::livewire('/gyms/{gym:id}', Livewire\Platform\Gyms\Show::class)->name('gyms.show');
+        Route::livewire('/partners', Livewire\Platform\Partners\Index::class)->name('partners.index');
+        Route::livewire('/partners/{partner:id}', Livewire\Platform\Partners\Show::class)->name('partners.show');
         Route::livewire('/leads', Livewire\Platform\Leads::class)->name('leads');
         Route::livewire('/library', Livewire\Platform\Library::class)->name('library');
         Route::livewire('/notifications', Livewire\Platform\Notifications::class)->name('notifications');
@@ -172,6 +174,18 @@ Route::prefix('platform')->name('platform.')
         Route::get('/invoices/{invoice}', [DocumentController::class, 'platformSaasInvoice'])->name('invoices.show');
         Route::livewire('/app-versions', Livewire\Platform\AppVersions::class)->name('app-versions');
         Route::livewire('/settings', Livewire\Platform\Settings::class)->name('settings');
+        Route::livewire('/account', Livewire\Account::class)->name('account');
+    });
+
+/*
+|--------------------------------------------------------------------------
+| Referral partner panel
+|--------------------------------------------------------------------------
+*/
+Route::prefix('partner')->name('partner.')
+    ->middleware(['auth', 'active', 'role:partner'])
+    ->group(function () {
+        Route::livewire('/', Livewire\Partner\Dashboard::class)->name('dashboard');
         Route::livewire('/account', Livewire\Account::class)->name('account');
     });
 

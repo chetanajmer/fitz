@@ -43,6 +43,12 @@
             All features included: members, payments, QR attendance, trainers, the member app and AI Coach.
         </p>
 
+        @if ($partner)
+            <p class="mt-4 inline-flex items-center gap-2 rounded-full border border-gym-orange/40 bg-gym-orange/10 px-3 py-1 text-xs font-medium text-gym-orange">
+                <x-ui.icon name="user" class="size-3.5" /> Referred by {{ $partner->name }}
+            </p>
+        @endif
+
         @unless ($open)
             <div class="mt-6 rounded-xl bg-amber-50 p-4 text-sm text-amber-800">New gym registrations are temporarily closed. Please check back soon.</div>
         @else

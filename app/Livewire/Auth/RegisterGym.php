@@ -4,12 +4,14 @@ namespace App\Livewire\Auth;
 
 use App\Models\City;
 use App\Models\Locality;
+use App\Models\Partner;
 use App\Models\PlatformSetting;
 use App\Services\GymRegistrationService;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 
@@ -21,6 +23,8 @@ use Livewire\Component;
 class RegisterGym extends Component
 {
     public const STEPS = [1 => 'City', 2 => 'Gym details', 3 => 'Owner account'];
+
+    public const PARTNER_SESSION_KEY = 'register_gym_partner';
 
     public int $step = 1;
 
@@ -45,6 +49,21 @@ class RegisterGym extends Component
     public string $password_confirmation = '';
 
     public bool $terms = false;
+
+    /** Referral partner code from the partner's link (?ref=CODE), kept in the session across the steps. */
+    #[Locked]
+    public ?string $partnerCode = null;
+
+    public function mount(): void
+    {
+        $code = request()->query('ref');
+
+        if (is_string($code) && Partner::findActiveByCode($code)) {
+            session()->put(self::PARTNER_SESSION_KEY, strtoupper($code));
+        }
+
+        $this->partnerCode = session(self::PARTNER_SESSION_KEY);
+    }
 
     /**
      * @return array<string, mixed>
@@ -126,7 +145,9 @@ class RegisterGym extends Component
         }
 
         $data['map_url'] = $data['map_url'] ?: null;
+        $data['partner_id'] = Partner::findActiveByCode($this->partnerCode)?->id;
         $owner = $service->register($data);
+        session()->forget(self::PARTNER_SESSION_KEY);
 
         session()->flash('success', 'Welcome to Fitnix! Your gym is ready.');
 
@@ -153,6 +174,7 @@ class RegisterGym extends Component
             'cities' => City::active()->orderBy('name')->get(['id', 'name', 'state']),
             'open' => PlatformSetting::get('allow_registrations', '1') === '1',
             'steps' => self::STEPS,
+            'partner' => Partner::findActiveByCode($this->partnerCode),
             'localities' => Locality::where('city_id', (int) $this->city_id)->orderBy('name')->pluck('name'),
         ]);
     }

@@ -22,7 +22,7 @@
             </div>
         </form>
 
-        @unless (auth()->user()->isSuperAdmin() || auth()->user()->isMember())
+        @unless (auth()->user()->isSuperAdmin() || auth()->user()->isMember() || auth()->user()->isPartner())
             <div class="card">
                 <div class="card-header"><h2 class="card-title">Sign in with mobile</h2></div>
                 <div class="card-body space-y-4">

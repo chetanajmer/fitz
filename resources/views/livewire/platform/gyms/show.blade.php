@@ -13,6 +13,7 @@
                 @if ($g->hasFlatFee())<x-ui.badge color="purple">{{ money($g->monthlyFee()) }} / month</x-ui.badge>@endif
             </div>
             <p class="text-sm text-gray-500">/{{ $g->slug }} · {{ $g->city }} · registered {{ $g->created_at->format('d M Y') }}</p>
+            @if ($g->partner)<p class="text-sm text-gray-500">Partner: <a href="{{ route('platform.partners.show', $g->partner_id) }}" class="font-medium text-indigo-600 hover:underline">{{ $g->partner->name }}</a></p>@endif
             <p class="text-sm text-gray-500">Owner: <strong class="text-gray-700">{{ $g->owner?->name }}</strong> · {{ $g->owner?->email }} · {{ $g->owner?->phone }}</p>
             @if ($g->status_reason)<p class="mt-1 text-sm text-amber-700">Reason: {{ $g->status_reason }} ({{ $g->status_changed_at?->format('d M Y') }})</p>@endif
         </div>
@@ -141,6 +142,22 @@
                         <span class="block text-xs text-gray-500">Saved values apply to invoices generated from now on. The month a trial ends in is charged by day.</span>
                     </div>
                     <button type="submit" class="btn-primary w-full">Save plan</button>
+                </form>
+
+                <form wire:submit="savePartner" class="card card-body space-y-4">
+                    <div>
+                        <h2 class="card-title">Referral partner</h2>
+                        <p class="mt-1 text-xs text-gray-500">The partner who onboarded this gym. They see it in their panel, can set its free trial and fee within their limits, and earn commission on its payments.</p>
+                    </div>
+                    <x-ui.field label="Partner" name="partnerId">
+                        <select wire:model="partnerId" class="input">
+                            <option value="">No partner</option>
+                            @foreach ($partners as $partnerOption)
+                                <option value="{{ $partnerOption->id }}">{{ $partnerOption->name }}{{ $partnerOption->isActive() ? '' : ' (inactive)' }}</option>
+                            @endforeach
+                        </select>
+                    </x-ui.field>
+                    <button type="submit" class="btn-secondary w-full">Save partner</button>
                 </form>
 
                 <div class="card card-body">
